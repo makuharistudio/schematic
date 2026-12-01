@@ -17,6 +17,7 @@
   --menu: #12161d;
   --field: #10141b;
   --check: #b9d7f2;
+  --handle: #e8942a;
   --font: "Courier New", Courier, "Liberation Mono", "Nimbus Mono PS", monospace;
   --fs: 11px;
   --row: 18px;
@@ -45,6 +46,7 @@
   --menu: #ffffff;
   --field: #ffffff;
   --check: #163e72;
+  --handle: #c2410c;
   color-scheme: light;
 }
 
@@ -67,6 +69,7 @@
   --menu: #0b1b4a;
   --field: #0a1844;
   --check: #d7ecff;
+  --handle: #ffb020;
   color-scheme: dark;
 }
 
@@ -89,6 +92,7 @@
   --menu: #000000;
   --field: #000000;
   --check: #b6ff2e;
+  --handle: #ffe14a;
   color-scheme: dark;
 }
 
@@ -111,6 +115,7 @@
   --menu: #000000;
   --field: #000000;
   --check: #bfe8ff;
+  --handle: #ffe14a;
   color-scheme: dark;
 }
 
@@ -133,6 +138,7 @@
   --menu: #000000;
   --field: #000000;
   --check: #ffd27a;
+  --handle: #ffffff;
   color-scheme: dark;
 }
 
@@ -640,3 +646,28 @@ table.data input, table.data select {
   padding: 4px;
 }
 .help-line { color: var(--ink-dim); padding: 2px 0 6px; }
+table.data td.reorder-handle {
+  width: 22px;
+  padding: 0;
+  text-align: center;
+  color: var(--handle);
+  cursor: grab;
+  user-select: none;
+  font-size: 13px;
+  line-height: 1;
+}
+.reorder-handle:active { cursor: grabbing; }
+tr.reorder-ghost td { background: var(--select); }
+.comment-tip {
+  position: fixed;
+  z-index: 80;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 4px 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--menu);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  box-shadow: none;
+}

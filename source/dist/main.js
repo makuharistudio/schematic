@@ -362,7 +362,15 @@ function onPointerDown(ev) {
     const hit = findHit(world.x, world.y);
     const stage = $("stage");
     if (ev.button === 1 || app.space || (!hit && ev.button === 0)) {
-        app.drag = { kind: "pan", px: ev.clientX, py: ev.clientY, ox: app.view.x, oy: app.view.y };
+        app.drag = {
+            kind: "pan",
+            px: ev.clientX,
+            py: ev.clientY,
+            ox: app.view.x,
+            oy: app.view.y,
+            moved: false,
+            clearOnClick: !hit && ev.button === 0 && !app.space,
+        };
         stage.setPointerCapture(ev.pointerId);
         stage.classList.add("panning");
         return;
@@ -427,11 +435,20 @@ function onPointerDown(ev) {
         });
         return;
     }
-    if (!ev.shiftKey) {
+    const additive = additiveSelect(ev);
+    if (additive && app.selected.has(hit.entityId)) {
+        app.selected.delete(hit.entityId);
+        app.selectedRel = null;
+        render();
+        return;
+    }
+    const keepGroup = !additive && app.selected.has(hit.entityId) && app.selected.size > 1;
+    if (!additive && !keepGroup) {
         app.selected.clear();
         app.selectedRel = null;
     }
     app.selected.add(hit.entityId);
+    app.selectedRel = null;
     const before = clone(app.doc);
     const origin = new Map();
     for (const id of app.selected) {
@@ -442,15 +459,29 @@ function onPointerDown(ev) {
     let edit = null;
     const entity = app.doc.entities.find((e) => e.id === hit.entityId);
     const localX = entity ? world.x - entity.position.x : 0;
-    if (hit.kind === "header" && localX > 26 && localX < NODE_W - 34)
-        edit = { kind: "entity", entityId: hit.entityId };
-    if (hit.kind === "column" && hit.columnId && localX >= 16 && localX < NODE_W - 92) {
-        edit = { kind: "column", entityId: hit.entityId, columnId: hit.columnId };
+    if (!additive) {
+        if (hit.kind === "header" && localX > 26 && localX < NODE_W - 34)
+            edit = { kind: "entity", entityId: hit.entityId };
+        if (hit.kind === "column" && hit.columnId && localX >= 16 && localX < NODE_W - 92) {
+            edit = { kind: "column", entityId: hit.entityId, columnId: hit.columnId };
+        }
+        if (hit.kind === "column" && hit.columnId && localX >= NODE_W - 92 && localX < NODE_W - 16) {
+            edit = { kind: "type", entityId: hit.entityId, columnId: hit.columnId };
+        }
     }
-    if (hit.kind === "column" && hit.columnId && localX >= NODE_W - 92 && localX < NODE_W - 16) {
-        edit = { kind: "type", entityId: hit.entityId, columnId: hit.columnId };
-    }
-    app.drag = { kind: "entity", ids: [...app.selected], origin, px: world.x, py: world.y, before, moved: false, edit };
+    app.drag = {
+        kind: "entity",
+        ids: [...app.selected],
+        origin,
+        px: world.x,
+        py: world.y,
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        before,
+        moved: false,
+        collapseTo: keepGroup ? hit.entityId : null,
+        edit,
+    };
     stage.setPointerCapture(ev.pointerId);
     render();
 }
@@ -461,6 +492,8 @@ function onPointerMove(ev) {
         return;
     if (app.drag.kind === "pan") {
         const sens = app.settings.ui.panSensitivity;
+        if (Math.hypot(ev.clientX - app.drag.px, ev.clientY - app.drag.py) > 2)
+            app.drag.moved = true;
         app.view.x = app.drag.ox + (ev.clientX - app.drag.px) * sens;
         app.view.y = app.drag.oy + (ev.clientY - app.drag.py) * sens;
         renderCanvas();
@@ -469,7 +502,7 @@ function onPointerMove(ev) {
     const world = worldFromEvent(ev);
     const dx = world.x - app.drag.px;
     const dy = world.y - app.drag.py;
-    if (Math.hypot(dx, dy) > 1)
+    if (Math.hypot(ev.clientX - app.drag.clientX, ev.clientY - app.drag.clientY) > 3)
         app.drag.moved = true;
     const snap = app.settings.ui.snapToGrid;
     for (const id of app.drag.ids) {
@@ -486,6 +519,12 @@ function onPointerMove(ev) {
 function snapCoord(value) {
     return Math.round(value / GRID_STEP) * GRID_STEP;
 }
+/** Desktop Ctrl/Cmd-click adds to the selection. Touch and pen stay single-select. */
+function additiveSelect(ev) {
+    if (ev.pointerType !== "mouse")
+        return false;
+    return ev.ctrlKey || ev.metaKey;
+}
 function onPointerUp(ev) {
     if (app.pinch)
         return;
@@ -498,15 +537,27 @@ function onPointerUp(ev) {
         app.history.pushBefore(app.drag.before);
         markDirty();
     }
-    else if (app.drag?.kind === "entity" && app.drag.edit) {
-        const edit = app.drag.edit;
-        if (edit.kind === "type" && edit.columnId)
-            openTypeEditor(edit.entityId, edit.columnId);
-        else
-            openNameEditor(edit.kind === "column" ? "column" : "entity", edit.entityId, edit.columnId);
+    else if (app.drag?.kind === "entity") {
+        if (app.drag.collapseTo) {
+            app.selected = new Set([app.drag.collapseTo]);
+            app.selectedRel = null;
+        }
+        if (app.drag.edit) {
+            const edit = app.drag.edit;
+            if (edit.kind === "type" && edit.columnId)
+                openTypeEditor(edit.entityId, edit.columnId);
+            else
+                openNameEditor(edit.kind === "column" ? "column" : "entity", edit.entityId, edit.columnId);
+        }
     }
-    if (app.drag?.kind === "pan")
-        saveView();
+    if (app.drag?.kind === "pan") {
+        if (app.drag.clearOnClick && !app.drag.moved) {
+            app.selected.clear();
+            app.selectedRel = null;
+        }
+        if (app.drag.moved)
+            saveView();
+    }
     app.drag = null;
     renderChrome();
 }
@@ -902,11 +953,14 @@ function onKey(ev) {
     const typing = isTyping(ev.target);
     if (ev.key === "Escape") {
         hideMenu();
+        hideCommentTip();
         closeOverlay();
         app.tool = "select";
         app.relSource = null;
+        app.selected.clear();
+        app.selectedRel = null;
         setStatus("status.select");
-        renderChrome();
+        render();
         return;
     }
     if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "z") {
@@ -1609,6 +1663,7 @@ function placeInline(worldX, worldY, width, height) {
     host.style.height = `${height * app.view.zoom}px`;
 }
 function closeOverlay() {
+    hideCommentTip();
     $("overlay").classList.add("hidden");
     $("overlay").innerHTML = "";
 }
@@ -2005,9 +2060,9 @@ function columnEditor(entity, reopen, noteLocal) {
     wrap.append(help(t("help.columns")));
     const table = document.createElement("table");
     table.className = "data";
-    table.innerHTML = `<thead><tr><th>${t("col.key")}</th><th>${t("col.name")}</th><th>${t("col.type")}</th><th>${t("col.nullable")}</th><th>${t("col.unique")}</th><th>${t("col.default")}</th><th>${t("col.comment")}</th><th>${t("col.nested")}</th><th></th></tr></thead>`;
+    table.innerHTML = `<thead><tr><th>${t("col.key")}</th><th>${t("col.name")}</th><th>${t("col.type")}</th><th>${t("col.nullable")}</th><th>${t("col.unique")}</th><th>${t("col.default")}</th><th>${t("col.comment")}</th><th>${t("col.nested")}</th><th>${t("col.reorder")}</th><th></th></tr></thead>`;
     const body = document.createElement("tbody");
-    entity.columns.forEach((column) => {
+    entity.columns.forEach((column, index) => {
         const tr = document.createElement("tr");
         tr.append(cellSelect([["", "-"], ["P", "P"], ["F", "F"]], column.key ?? "", (v) => {
             noteLocal();
@@ -2031,7 +2086,9 @@ function columnEditor(entity, reopen, noteLocal) {
         uCell.append(u);
         tr.append(uCell);
         tr.append(cellInput(column.defaultValue, (v) => { noteLocal(); column.defaultValue = v; touch(); }));
-        tr.append(cellInput(column.comment, (v) => { noteLocal(); column.comment = v; touch(); }));
+        const commentCell = cellInput(column.comment, (v) => { noteLocal(); column.comment = v; touch(); });
+        bindCommentTip(commentCell, () => commentCell.querySelector("input")?.value ?? column.comment);
+        tr.append(commentCell);
         const nest = document.createElement("td");
         const nestBtn = document.createElement("button");
         nestBtn.type = "button";
@@ -2043,6 +2100,7 @@ function columnEditor(entity, reopen, noteLocal) {
         });
         nest.append(nestBtn);
         tr.append(nest);
+        tr.append(cellReorder(entity, index, noteLocal, reopen));
         tr.append(cellRemove(() => {
             noteLocal();
             entity.columns = entity.columns.filter((c) => c.id !== column.id);
@@ -2510,6 +2568,137 @@ function cellSelect(options, value, onCommit) {
     td.append(selectInput(options, value, onCommit));
     return td;
 }
+function cellReorder(entity, index, noteLocal, reopen) {
+    const td = document.createElement("td");
+    td.className = "reorder-handle";
+    td.textContent = "⇵";
+    td.title = t("col.reorder");
+    td.setAttribute("aria-label", t("col.reorder"));
+    td.addEventListener("pointerdown", (ev) => {
+        if (ev.button !== 0)
+            return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        beginColumnReorder(entity, index, td, noteLocal, reopen, ev);
+    });
+    return td;
+}
+function beginColumnReorder(entity, from, handle, noteLocal, reopen, ev) {
+    const row = handle.closest("tr");
+    const body = row?.parentElement;
+    if (!row || !body)
+        return;
+    const rows = [...body.querySelectorAll("tr")];
+    row.classList.add("reorder-ghost");
+    let over = from;
+    const move = (event) => {
+        const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest("tr");
+        const next = hit ? rows.indexOf(hit) : -1;
+        if (next < 0 || next === over)
+            return;
+        over = next;
+        const before = rows[over];
+        if (from < over)
+            body.insertBefore(row, before.nextSibling);
+        else
+            body.insertBefore(row, before);
+    };
+    const up = (event) => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", up);
+        row.classList.remove("reorder-ghost");
+        if (handle.hasPointerCapture(event.pointerId))
+            handle.releasePointerCapture(event.pointerId);
+        if (over === from)
+            return;
+        noteLocal();
+        const [moved] = entity.columns.splice(from, 1);
+        if (moved)
+            entity.columns.splice(over, 0, moved);
+        touch();
+        renderCanvas();
+        reopen();
+    };
+    handle.setPointerCapture(ev.pointerId);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+}
+let commentTip = null;
+function bindCommentTip(cell, read) {
+    cell.dataset.commentTip = "1";
+    const show = () => {
+        const text = read();
+        if (!text) {
+            hideCommentTip();
+            return;
+        }
+        showCommentTip(text, cell);
+    };
+    const hide = () => hideCommentTip();
+    for (const node of [cell, ...cell.querySelectorAll("input, textarea")]) {
+        node.addEventListener("pointerenter", show);
+        node.addEventListener("mouseenter", show);
+        node.addEventListener("pointerleave", hide);
+        node.addEventListener("mouseleave", hide);
+    }
+    cell.addEventListener("focusin", show);
+    cell.addEventListener("focusout", () => {
+        window.setTimeout(() => {
+            const active = document.activeElement?.closest("[data-comment-tip]");
+            if (active === cell)
+                return;
+            hide();
+        }, 0);
+    });
+}
+function showCommentTip(text, anchor) {
+    if (!commentTip) {
+        commentTip = document.createElement("div");
+        commentTip.className = "comment-tip";
+        commentTip.setAttribute("role", "tooltip");
+        document.body.append(commentTip);
+    }
+    commentTip.textContent = text;
+    commentTip.classList.remove("hidden");
+    const rect = anchor.getBoundingClientRect();
+    const tip = commentTip.getBoundingClientRect();
+    let left = rect.left;
+    let top = rect.bottom + 4;
+    if (left + tip.width > window.innerWidth - 8)
+        left = Math.max(8, window.innerWidth - tip.width - 8);
+    if (top + tip.height > window.innerHeight - 8)
+        top = Math.max(8, rect.top - tip.height - 4);
+    commentTip.style.left = `${left}px`;
+    commentTip.style.top = `${top}px`;
+}
+function hideCommentTip() {
+    commentTip?.remove();
+    commentTip = null;
+}
+function commentText(cell) {
+    const field = cell.querySelector("input, textarea");
+    return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : "";
+}
+function syncCommentTip(ev) {
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    const cell = hit?.closest("[data-comment-tip]");
+    if (cell instanceof HTMLElement) {
+        const text = commentText(cell);
+        if (text)
+            showCommentTip(text, cell);
+        else
+            hideCommentTip();
+        return;
+    }
+    const active = document.activeElement?.closest("[data-comment-tip]");
+    if (active instanceof HTMLElement && commentText(active))
+        return;
+    if (commentTip)
+        hideCommentTip();
+}
+document.addEventListener("pointermove", syncCommentTip);
 function cellRemove(fn) {
     const td = document.createElement("td");
     const btn = document.createElement("button");

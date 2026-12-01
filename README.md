@@ -154,7 +154,7 @@ Please follow these steps to clone and modify the Schematic application itself.
    tsc -p tsconfig.json
    python3 -m http.server 8753
    ```
-   - Open **[http://127.0.0.1:8753/](http://127.0.0.1:8753/)** in your browser
+   - Open **[http://127.0.0.1:8753](http://127.0.0.1:8753)** in your browser
 
 4. Publish your change
    ```
@@ -197,18 +197,20 @@ Schema files use `kind: "schematic.schema"` and settings files use `kind: "schem
 ## Project time and financial costs
 
 * **Time cost**: 2 days to develop.
-  - **Note**: Excludes an initial "Day 0" of research, determining core data model decisions, and visual design based on dense monospace HUD (Heads Up Display). No AI cost involved on Day 0.
+  - **Note**: Excludes an initial "Day 0" of research, determining core data model decisions, and visual design based on dense monospace HUD (Heads Up Display). No AI cost involved on Day 0. Plus an unplanned 3rd day for a few additional enhancements.
 
-* **Financial cost**: Total $31.52 (USD) = ~$47.26 (AUD).
+* **Financial cost**: Total $41.92 (USD) = ~$62.94 (AUD).
 
-| DAY 1         | DAY 2         |
-|---------------|---------------|
-|  $13.51 (USD) |  $18.01 (USD) |
-| ~$20.26 (AUD) | ~$27.00 (AUD) |
+| DAY 1         | DAY 2         | DAY 3         |
+|---------------|---------------|---------------|
+|  $13.51 (USD) |  $18.01 (USD) |  $10.40 (USD) |
+| ~$20.26 (AUD) | ~$27.00 (AUD) | ~$15.68 (AUD) |
 
 ![Schematic: Day 1 Grok cost](./preview/07-day-1-grok-cost.png)
 
 ![Schematic: Day 2 Grok cost](./preview/08-day-2-grok-cost.png)
+
+![Schematic: Day 3 Grok cost](./preview/09-day-3-grok-cost.png)
 
 ### Feature breakdown by Day (Grok-aided summary)
 
@@ -252,3 +254,11 @@ Schema files use `kind: "schematic.schema"` and settings files use `kind: "schem
 * Grid toggle and Snap-to-grid toggle with free movement when off; no auto-realign of existing items.
 * Multi-layout system: Custom (default), Hierarchical/Tree, Force-directed, Circular/Radial with per-layout position storage in schema JSON.
 * Layout dropdown + Reset button with Reset disabled for Custom layout; fully undoable/redoable with correct layout restoration.
+
+**DAY 3**
+
+**Enhancements**
+* Detail dialog improvements:
+  - Reorder columns using click and drag from the Detail dialog.
+  - Hover over Comments field to display full text preview bubble.
+* Use Ctrl + click to select multiple entities, then drag to move as a group.

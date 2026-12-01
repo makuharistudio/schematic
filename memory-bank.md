@@ -137,6 +137,8 @@ Missing keys fall back to English, then to the key itself. The selector shows â€
 - [x] Entity nodes (inline edit, key cycle, nullable, type dropdown, collapse, add column)
 - [x] Key-pair and nullable warnings
 - [x] Detail dialog (comments, indexes, constraints, enums, nested structures, delete columns)
+- [x] Columns panel drag-reorder handle and comment hover bubble
+- [x] Desktop Ctrl/Cmd-click multi-select with group drag (snap keeps each item on its own grid)
 - [x] Crowâ€™s-foot SVG marks + create-relation gesture
 - [x] Orthogonal / straight / curved routing to column rows
 - [x] Context menus (canvas, entity, column, relation)
@@ -160,6 +162,7 @@ Missing keys fall back to English, then to the key itself. The selector shows â€
 - 2026-11-26: Layout dropdown and Reset sit immediately before Undo and Redo, inside the left cluster. Order is Layout, Reset, Undo, Redo. Custom is the default and disables Reset. Hierarchical, Force-directed, and Circular generate positions the first time they are selected and keep those positions across switches. Drag and the detail x/y fields write only the active layout. Reset re-runs that algorithm and is one undo entry. Switches made after a reset, before any other edit, are not separate history entries, so Undo returns to the layout that was reset and restores the pre-reset positions. Redo puts the reset back. Selected relations use `--rel-select` for the line and the crowâ€™s-foot marks; unselected relations use `--rel`. Those two tokens differ in every theme.
 - The top bar is two clusters. The left cluster grows and wraps its own buttons when the row is short. The right cluster stays `flex: 0 0 auto` and drops to the next row as a group. At 1400px the bar is one row. At 720px and 480px it is two rows and the page does not scroll sideways.
 - 2026-11-26: The SCHEMATIC label uses `flex: 0 0 max-content` so it stays the width of the word and sits on the same row as New. `flex-basis: auto` was resolving against the wrapping cluster and claiming the whole row.
+- 2026-12-01: Columns panel reorder writes the live `columns` array and is one detail-dialog undo entry. The comment bubble is not stored. Multi-select is view state only; a group move is one canvas history entry, same as a single drag.
 
 ## Decisions
 
@@ -170,6 +173,7 @@ Missing keys fall back to English, then to the key itself. The selector shows â€
 - 2026-11-26: Grid and snap share the canvas grid step of 32. Snap is applied while dragging, from each entity's position at pointer-down, so an entity that was off-grid stays there until the user moves it.
 - 2026-11-26: Four layouts. Custom is free placement. Hierarchical is a left-to-right layered tree (roots have no incoming relation; cycles get a leftover pass). Force-directed is repulsion plus attraction for a fixed 90 steps, with an extra push when boxes overlap. Circular places each connected component on a ring sized so the chord clears the tallest box. After each algorithmic layout, a separation pass enforces a 28px gap. Layered mode keeps column x. Radial mode pushes along the ring. Free mode is the fallback. Custom is not separated. Algorithms live in `source/components/layout.ts`. No runtime library.
 - 2026-11-26: Relation selection color is `--rel-select`, never `--ink` and never equal to `--rel`. Light uses burnt orange on a pale canvas; dark and Blue Horizon use amber; high-contrast green and blue use yellow; high-contrast orange uses white.
+- 2026-12-01: Column order in DETAIL is changed by dragging the `â‡µ` handle between nested and delete. The handle uses `--handle`, a yellow-orange token that follows the same theme split as `--rel-select` (burnt orange in light, amber in dark and Blue Horizon, yellow in high-contrast green and blue, white in high-contrast orange). Comment cells show a square HUD bubble (`--menu` / `--line-strong`) on hover and hide it as soon as the pointer leaves. Desktop mouse Ctrl/Cmd-click toggles entity selection. A later press on one selected entity keeps the group so the drag can move every selected box; a press that does not move narrows the selection to that entity. Snap stays per entity from each pointer-down origin, so relative offsets survive and each box lands on the nearest grid point. Snap off keeps the raw delta. A still click on empty canvas clears the selection. A drag on empty canvas still pans and keeps the selection. Touch and pen do not additive-select. Escape clears the selection.
 
 ## Session notes
 
