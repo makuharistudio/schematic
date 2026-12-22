@@ -1,7 +1,6 @@
-/* Generated from source/assets/languages.json. Keep the two files in sync. */
-import type { LanguagePack } from "./i18n.js";
-export const catalog: LanguagePack = 
-{
+/** Generated from source/assets/languages.json. Keep the two files in sync. */
+/** @type {import('./types.js').LanguagePack} */
+export const catalog = {
   "default": "en-US",
   "languages": [
     {

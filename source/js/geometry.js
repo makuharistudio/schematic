@@ -1,4 +1,8 @@
-import type { Cardinality, EdgeRouting, Point } from "./types.js";
+/**
+ * @typedef {import("./types.js").Cardinality} Cardinality
+ * @typedef {import("./types.js").EdgeRouting} EdgeRouting
+ * @typedef {import("./types.js").Point} Point
+ */
 
 export const ROW_H = 18;
 export const HEADER_H = 20;
@@ -6,37 +10,59 @@ export const NODE_W = 248;
 export const KEY_W = 16;
 export const PAD = 0;
 
-export interface SideAnchor {
-  x: number;
-  y: number;
-  side: "left" | "right";
-}
+/**
+ * @typedef {Object} SideAnchor
+ * @property {number} x
+ * @property {number} y
+ * @property {"left" | "right"} side
+ */
 
-export interface RouteInput {
-  source: SideAnchor;
-  target: SideAnchor;
-  style: EdgeRouting;
-  /** Extra vertical offset so parallel edges do not sit on the same pixels. */
-  lane: number;
-}
+/**
+ * @typedef {Object} RouteInput
+ * @property {SideAnchor} source
+ * @property {SideAnchor} target
+ * @property {EdgeRouting} style
+ * @property {number} lane Extra vertical offset so parallel edges do not sit on the same pixels.
+ */
 
-export function rowCenterY(entityY: number, collapsed: boolean, rowIndex: number): number {
+/**
+ * @typedef {Object} Box
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ */
+
+/**
+ * @param {number} entityY
+ * @param {boolean} collapsed
+ * @param {number} rowIndex
+ * @returns {number}
+ */
+export function rowCenterY(entityY, collapsed, rowIndex) {
   if (collapsed) return entityY + HEADER_H / 2;
   return entityY + HEADER_H + rowIndex * ROW_H + ROW_H / 2;
 }
 
-export function entityHeight(collapsed: boolean, columnCount: number): number {
+/**
+ * @param {boolean} collapsed
+ * @param {number} columnCount
+ * @returns {number}
+ */
+export function entityHeight(collapsed, columnCount) {
   if (collapsed) return HEADER_H;
   return HEADER_H + Math.max(1, columnCount) * ROW_H + ROW_H;
 }
 
-/** Pick the facing sides so the stub leaves the nearer vertical edge. */
-export function anchorsFor(
-  sourceBox: { x: number; y: number; w: number; h: number },
-  sourceY: number,
-  targetBox: { x: number; y: number; w: number; h: number },
-  targetY: number,
-): { source: SideAnchor; target: SideAnchor } {
+/**
+ * Pick the facing sides so the stub leaves the nearer vertical edge.
+ * @param {Box} sourceBox
+ * @param {number} sourceY
+ * @param {Box} targetBox
+ * @param {number} targetY
+ * @returns {{ source: SideAnchor, target: SideAnchor }}
+ */
+export function anchorsFor(sourceBox, sourceY, targetBox, targetY) {
   const same =
     Math.abs(sourceBox.x - targetBox.x) < 1 &&
     Math.abs(sourceBox.y - targetBox.y) < 1 &&
@@ -66,11 +92,22 @@ export function anchorsFor(
   };
 }
 
-function clamp(n: number, min: number, max: number): number {
+/**
+ * @param {number} n
+ * @param {number} min
+ * @param {number} max
+ * @returns {number}
+ */
+function clamp(n, min, max) {
   return Math.max(min, Math.min(max, n));
 }
 
-function stub(anchor: SideAnchor, length: number): Point {
+/**
+ * @param {SideAnchor} anchor
+ * @param {number} length
+ * @returns {Point}
+ */
+function stub(anchor, length) {
   const dir = anchor.side === "right" ? 1 : -1;
   return { x: anchor.x + dir * length, y: anchor.y };
 }
@@ -79,8 +116,10 @@ function stub(anchor: SideAnchor, length: number): Point {
  * Orthogonal elbow:
  *   start --stub--> vertical channel --stub--> end
  * Same shape as a hand-drawn `|____` then `|` when the tables sit apart.
+ * @param {RouteInput} input
+ * @returns {Point[]}
  */
-export function routePath(input: RouteInput): Point[] {
+export function routePath(input) {
   const stubLen = 18 + Math.abs(input.lane) * 4;
   const a = input.source;
   const b = input.target;
@@ -104,7 +143,8 @@ export function routePath(input: RouteInput): Point[] {
   const channel = sameSide
     ? (a.side === "right" ? Math.max(s.x, t.x) : Math.min(s.x, t.x)) + input.lane * 6
     : (s.x + t.x) / 2 + input.lane * 6;
-  const points: Point[] = [{ x: a.x, y: a.y }, s];
+  /** @type {Point[]} */
+  const points = [{ x: a.x, y: a.y }, s];
   if (Math.abs(s.y - t.y) < 0.5 && Math.abs(s.x - t.x) < 1) {
     points.push({ x: b.x, y: b.y });
     return points;
@@ -116,7 +156,12 @@ export function routePath(input: RouteInput): Point[] {
   return dedupe(points);
 }
 
-export function pointsToPath(points: Point[], style: EdgeRouting): string {
+/**
+ * @param {Point[]} points
+ * @param {EdgeRouting} style
+ * @returns {string}
+ */
+export function pointsToPath(points, style) {
   if (points.length === 0) return "";
   if (style === "curved" && points.length >= 4) {
     const [p0, p1, p2, p3] = points;
@@ -125,12 +170,21 @@ export function pointsToPath(points: Point[], style: EdgeRouting): string {
   return points.map((p, i) => `${i === 0 ? "M" : "L"} ${round(p.x)} ${round(p.y)}`).join(" ");
 }
 
-function round(n: number): number {
+/**
+ * @param {number} n
+ * @returns {number}
+ */
+function round(n) {
   return Math.round(n * 10) / 10;
 }
 
-function dedupe(points: Point[]): Point[] {
-  const out: Point[] = [];
+/**
+ * @param {Point[]} points
+ * @returns {Point[]}
+ */
+function dedupe(points) {
+  /** @type {Point[]} */
+  const out = [];
   for (const p of points) {
     const last = out[out.length - 1];
     if (last && Math.abs(last.x - p.x) < 0.4 && Math.abs(last.y - p.y) < 0.4) continue;
@@ -139,19 +193,33 @@ function dedupe(points: Point[]): Point[] {
   return out;
 }
 
-/** Unit direction the mark should face: from the node edge toward the line. */
-export function outward(anchor: SideAnchor): 1 | -1 {
+/**
+ * Unit direction the mark should face: from the node edge toward the line.
+ * @param {SideAnchor} anchor
+ * @returns {1 | -1}
+ */
+export function outward(anchor) {
   return anchor.side === "right" ? 1 : -1;
 }
 
-export function cardinalityMark(cardinality: Cardinality): "zero-one" | "zero-many" | "only-one" | "one-many" {
+/**
+ * @param {Cardinality} cardinality
+ * @returns {"zero-one" | "zero-many" | "only-one" | "one-many"}
+ */
+export function cardinalityMark(cardinality) {
   if (cardinality === "zero-or-one") return "zero-one";
   if (cardinality === "zero-or-many") return "zero-many";
   if (cardinality === "one-or-many") return "one-many";
   return "only-one";
 }
 
-export function hitDistance(points: Point[], x: number, y: number): number {
+/**
+ * @param {Point[]} points
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
+export function hitDistance(points, x, y) {
   let best = Infinity;
   for (let i = 1; i < points.length; i += 1) {
     best = Math.min(best, segmentDistance(points[i - 1], points[i], x, y));
@@ -159,7 +227,14 @@ export function hitDistance(points: Point[], x: number, y: number): number {
   return best;
 }
 
-function segmentDistance(a: Point, b: Point, x: number, y: number): number {
+/**
+ * @param {Point} a
+ * @param {Point} b
+ * @param {number} x
+ * @param {number} y
+ * @returns {number}
+ */
+function segmentDistance(a, b, x, y) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const len2 = dx * dx + dy * dy;

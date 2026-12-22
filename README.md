@@ -1,6 +1,6 @@
 # Schematic
 
-Browser-based data schema designer, using single-page HTML + CSS + TypeScript (Grok Build vibe-coded and framework-free).
+Browser-based data schema designer, using single-page HTML + CSS + plain JavaScript (Grok Build vibe-coded and framework-free).
 
 ![Schematic](./preview/img-2026-11-schematic.gif)
 
@@ -60,7 +60,7 @@ Please follow these steps to use the application to generate schemas.
    ```
 
 3. Install dependencies
-   `sudo dnf install -y typescript python3`
+   `sudo dnf install -y python3`
 
 4. Download the repo as a ZIP file
    - Click the green "Code" button
@@ -88,7 +88,7 @@ Please follow these steps to clone and modify the Schematic application itself.
    ```
 
 3. Install dependencies
-   `sudo dnf install -y typescript git python3`
+   `sudo dnf install -y git python3`
 
 4. Clone the repository and preview Schematic
    ```
@@ -129,9 +129,9 @@ Please follow these steps to clone and modify the Schematic application itself.
    git config --global user.email "48945612+makuharistudio@users.noreply.github.com"
    ```
 
-* The page loads the compiled modules in `source/dist/`.
-* A browser can open `index.html` directly.
-* Use a local server when the browser blocks module scripts on `file://`.
+* The page loads the JavaScript modules in `source/js/`.
+* There is no compile step and no `source/dist/`.
+* Use a local server. Module scripts do not run from `file://`.
 
 
 ### Daily workflow
@@ -144,14 +144,13 @@ Please follow these steps to clone and modify the Schematic application itself.
 
 2. Edit the app
    - Shell and markup → `index.html`
-   - TypeScript modules → `source/components/`
+   - JavaScript modules → `source/js/`
    - Themes and density → `source/style/app.css`
    - UI strings → `source/assets/languages.json`
    - Sample schemas → `samples/`
 
-3. Compile and preview
+3. Preview
    ```
-   tsc -p tsconfig.json
    python3 -m http.server 8753
    ```
    - Open **[http://127.0.0.1:8753](http://127.0.0.1:8753)** in your browser
@@ -164,29 +163,22 @@ Please follow these steps to clone and modify the Schematic application itself.
    ```
 
 **Notes**
-- Run `tsc -p tsconfig.json` after changing TypeScript. The compiler writes `source/dist/` and is not part of the running app.
-- No bundler and no runtime dependencies
-- Commit the compiled files in `source/dist/` so the page opens without a build step
+- Edit `source/js/` and reload the browser. Nothing is compiled.
+- No bundler, no TypeScript, no Node, no npm, and no runtime dependencies
+- Keep JSDoc on every function so the modules stay as strict as the TypeScript they replaced
 - Host has been cleaned of partial Node.js/npm installations
 
 See `memory-bank.md` for architecture, decisions, and current feature status.
 
 ### Files
 
-- `index.html`: application shell
-- `source/components/`: TypeScript modules
-- `source/dist/`: compiled JavaScript the page loads (no bundler required)
+- `index.html`: application shell. The Content-Security-Policy meta tag is part of the page
+- `source/js/`: plain JavaScript modules the page loads
 - `source/style/app.css`: themes and density
 - `source/assets/marks.svg`: crow’s-foot marks and icons
-- `source/assets/languages.json`: UI strings. Update this file whenever a label changes
+- `source/assets/languages.json`: UI strings. Update this file whenever a label changes, then copy the same object into `source/js/catalog.js`
 - `samples/`: example schema JSON
 - `memory-bank.md`: development log and locked JSON shapes
-
-Compile after editing TypeScript (dev machine only; the compiler is not part of the app):
-
-```
-node /tmp/ts5/package/lib/tsc.js -p tsconfig.json
-```
 
 ### Document shapes
 
@@ -226,7 +218,7 @@ Schema files use `kind: "schematic.schema"` and settings files use `kind: "schem
   - settings screen
   - JSON + linguistic export
 * Responsive top and footer menu bars that collapse and wrap into multiple rows when browser width is too narrow.
-* Language selection system with languages.json and placeholder keys.
+* Language selection system with languages.json and an embedded catalog.
 * Theme definitions: professional light, dark, Blue Horizon, and high-contrast terminal in green/blue/orange.
 
 **Bug fixes**

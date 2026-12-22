@@ -1,15 +1,17 @@
 import { SCHEMA_KIND, SETTINGS_KIND, FORMAT_VERSION } from "./types.js";
-import type {
-  DataTypeDef,
-  DatabaseDef,
-  Entity,
-  EntityTypeDef,
-  Field,
-  SchemaDoc,
-  SettingsDoc,
-} from "./types.js";
 import { uid } from "./ids.js";
 
+/**
+ * @typedef {import("./types.js").DataTypeDef} DataTypeDef
+ * @typedef {import("./types.js").DatabaseDef} DatabaseDef
+ * @typedef {import("./types.js").Entity} Entity
+ * @typedef {import("./types.js").EntityTypeDef} EntityTypeDef
+ * @typedef {import("./types.js").Field} Field
+ * @typedef {import("./types.js").SchemaDoc} SchemaDoc
+ * @typedef {import("./types.js").SettingsDoc} SettingsDoc
+ */
+
+/** @type {string[]} */
 export const PRIMITIVES = [
   "string",
   "number",
@@ -23,13 +25,15 @@ export const PRIMITIVES = [
   "other",
 ];
 
-interface TypeSeed {
-  name: string;
-  primitive: string;
-  maxByteSize: number | null;
-}
+/**
+ * @typedef {Object} TypeSeed
+ * @property {string} name
+ * @property {string} primitive
+ * @property {number | null} maxByteSize
+ */
 
-const PG_TYPES: TypeSeed[] = [
+/** @type {TypeSeed[]} */
+const PG_TYPES = [
   { name: "int2", primitive: "integer", maxByteSize: 2 },
   { name: "int4", primitive: "integer", maxByteSize: 4 },
   { name: "int8", primitive: "integer", maxByteSize: 8 },
@@ -83,7 +87,8 @@ const PG_TYPES: TypeSeed[] = [
   { name: "enum", primitive: "enum", maxByteSize: 4 },
 ];
 
-export const DATABASES: DatabaseDef[] = [
+/** @type {DatabaseDef[]} */
+export const DATABASES = [
   { id: "postgresql", name: "PostgreSQL" },
   { id: "mssql", name: "MSSQL" },
   { id: "oracle", name: "Oracle" },
@@ -96,7 +101,8 @@ export const DATABASES: DatabaseDef[] = [
   { id: "generic", name: "Generic" },
 ];
 
-export const ENTITY_TYPES: EntityTypeDef[] = [
+/** @type {EntityTypeDef[]} */
+export const ENTITY_TYPES = [
   { id: "table", name: "Table", plural: "Tables" },
   { id: "view", name: "View", plural: "Views" },
   { id: "collection", name: "Collection", plural: "Collections" },
@@ -106,11 +112,16 @@ export const ENTITY_TYPES: EntityTypeDef[] = [
   { id: "edge", name: "Graph edge", plural: "Graph edges" },
 ];
 
-function slug(name: string): string {
+/**
+ * @param {string} name
+ * @returns {string}
+ */
+function slug(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 }
 
-export function defaultDataTypes(): DataTypeDef[] {
+/** @returns {DataTypeDef[]} */
+export function defaultDataTypes() {
   return PG_TYPES.map((seed) => ({
     id: `pg_${slug(seed.name)}`,
     name: seed.name,
@@ -120,14 +131,15 @@ export function defaultDataTypes(): DataTypeDef[] {
   }));
 }
 
-export function defaultSettings(): SettingsDoc {
+/** @returns {SettingsDoc} */
+export function defaultSettings() {
   return {
     kind: SETTINGS_KIND,
     version: FORMAT_VERSION,
     databases: DATABASES.map((db) => ({ ...db })),
     primitives: [...PRIMITIVES],
     dataTypes: defaultDataTypes(),
-    entityTypes: ENTITY_TYPES.map((t) => ({ ...t })),
+    entityTypes: ENTITY_TYPES.map((item) => ({ ...item })),
     ui: {
       fontSize: 11,
       theme: "dark",
@@ -142,7 +154,11 @@ export function defaultSettings(): SettingsDoc {
   };
 }
 
-export function emptySchema(name = "untitled"): SchemaDoc {
+/**
+ * @param {string} [name]
+ * @returns {SchemaDoc}
+ */
+export function emptySchema(name = "untitled") {
   return {
     kind: SCHEMA_KIND,
     version: FORMAT_VERSION,
@@ -160,7 +176,12 @@ export function emptySchema(name = "untitled"): SchemaDoc {
   };
 }
 
-export function makeField(dataTypeId: string, name = "column"): Field {
+/**
+ * @param {string} dataTypeId
+ * @param {string} [name]
+ * @returns {Field}
+ */
+export function makeField(dataTypeId, name = "column") {
   return {
     id: uid("col"),
     name,
@@ -174,12 +195,14 @@ export function makeField(dataTypeId: string, name = "column"): Field {
   };
 }
 
-export function makeEntity(
-  typeId: string,
-  dataTypeId: string,
-  position: { x: number; y: number },
-  name = "entity",
-): Entity {
+/**
+ * @param {string} typeId
+ * @param {string} dataTypeId
+ * @param {{ x: number, y: number }} position
+ * @param {string} [name]
+ * @returns {Entity}
+ */
+export function makeEntity(typeId, dataTypeId, position, name = "entity") {
   const idCol = makeField(dataTypeId, "id");
   idCol.key = "P";
   idCol.nullable = false;

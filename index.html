@@ -3,11 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-hashes' 'sha256-ezdv1bOGcoOD7FKudKN0Y2Mb763O6qVtM8LT2mtanIU=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';">
   <title>SCHEMATIC</title>
   <link rel="stylesheet" href="source/style/app.css">
 </head>
 <body>
-  <svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0" aria-hidden="true">
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="mark-zero-one" viewBox="0 0 24 16">
       <path d="M1 8h3" fill="none" stroke="currentColor"/>
       <circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor"/>
@@ -113,6 +114,6 @@
   </div>
   <div id="menu" class="menu hidden" role="menu"></div>
   <div id="overlay" class="overlay hidden"></div>
-  <script type="module" src="source/dist/main.js"></script>
+  <script type="module" src="source/js/main.js"></script>
 </body>
 </html>

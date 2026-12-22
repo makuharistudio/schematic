@@ -7,95 +7,72 @@ import { applyLayout, captureActive, dropEntity, ensureLayouts, noteEntity, rese
 import { History } from "./history.js";
 import { clone, uid } from "./ids.js";
 import { schemaToPrompt } from "./prompt.js";
-import { CARDINALITIES, CARDINALITY_LABEL, CONSTRAINT_KINDS, LAYOUT_IDS } from "./types.js";
-import type { Cardinality, ConstraintKind, EdgeRouting, Entity, Field, LayoutId, NestedNode, Relation, SchemaDoc, SettingsDoc, ThemeId } from "./types.js";
+import { CARDINALITIES, CONSTRAINT_KINDS, LAYOUT_IDS } from "./types.js";
 import { parseSchema, parseSettings, FormatError } from "./validate.js";
 import { columnKey, computeWarnings } from "./warnings.js";
+import { clipPathId, cssPx, sanitizeDomId, sanitizeFileName, sanitizePathD, sanitizeTransform } from "./sanitize.js";
+
+/**
+ * @typedef {import("./types.js").Cardinality} Cardinality
+ * @typedef {import("./types.js").ConstraintKind} ConstraintKind
+ * @typedef {import("./types.js").EdgeRouting} EdgeRouting
+ * @typedef {import("./types.js").Entity} Entity
+ * @typedef {import("./types.js").Field} Field
+ * @typedef {import("./types.js").LayoutId} LayoutId
+ * @typedef {import("./types.js").NestedNode} NestedNode
+ * @typedef {import("./types.js").Relation} Relation
+ * @typedef {import("./types.js").SchemaDoc} SchemaDoc
+ * @typedef {import("./types.js").SettingsDoc} SettingsDoc
+ * @typedef {import("./types.js").ThemeId} ThemeId
+ */
 
 const SETTINGS_KEY = "schematic.settings.v1";
 const VIEW_KEY = "schematic.view.v1";
 const GRID_STEP = 32;
 
-type Tool = "select" | Cardinality;
-type MenuItem = { id: string; label: string; hint?: string; danger?: boolean } | { sep: true } | { label: string };
 
-interface ViewState {
-  x: number;
-  y: number;
-  zoom: number;
-}
 
-interface DragEntity {
-  kind: "entity";
-  ids: string[];
-  origin: Map<string, { x: number; y: number }>;
-  px: number;
-  py: number;
-  clientX: number;
-  clientY: number;
-  before: SchemaDoc;
-  moved: boolean;
-  /** Click without a drag on a grouped entity narrows the selection to this id. */
-  collapseTo: string | null;
-  edit: null | { kind: "entity" | "column" | "type"; entityId: string; columnId?: string };
-}
 
-interface DragPan {
-  kind: "pan";
-  px: number;
-  py: number;
-  ox: number;
-  oy: number;
-  moved: boolean;
-  /** A stationary click on empty canvas clears the selection. A drag still pans. */
-  clearOnClick: boolean;
-}
 
-type Drag = DragEntity | DragPan | null;
 
-interface TouchPoint {
-  x: number;
-  y: number;
-}
 
-interface PinchState {
-  startDist: number;
-  startZoom: number;
-  cx: number;
-  cy: number;
-}
 
 const app = {
   doc: emptySchema(),
   settings: defaultSettings(),
   history: new History(),
-  handle: null as FileSystemFileHandle | null,
+  handle: null,
   fileLabel: "untitled.schematic.json",
   dirty: false,
-  view: { x: 40, y: 40, zoom: 1 } as ViewState,
-  selected: new Set<string>(),
-  selectedRel: null as string | null,
-  tool: "select" as Tool,
-  relSource: null as { entityId: string; columnId: string } | null,
-  drag: null as Drag,
+  view: { x: 40, y: 40, zoom: 1 },
+  selected: new Set(),
+  selectedRel: null,
+  tool: "select",
+  relSource: null,
+  drag: null,
   space: false,
   statusKey: "status.ready",
-  statusVars: {} as Record<string, string | number>,
+  statusVars: {},
   toast: "",
   toastTimer: 0,
-  pointers: new Map<number, TouchPoint>(),
-  pinch: null as PinchState | null,
+  pointers: new Map(),
+  pinch: null,
   /**
    * Post-reset document. While set, layout switches are not history entries.
    * Undo restores the pre-reset document; redo restores this snapshot, so a
    * switch away and back does not swallow the reset.
    */
-  layoutReset: null as SchemaDoc | null,
+  layoutReset: null,
 };
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+/**
+ * @template {HTMLElement} T
+ * @param {string} id
+ * @returns {T}
+ */
+const $ = (id) => /** @type {T} */ (document.getElementById(id));
 
-function boot(): void {
+function boot() {
   installLanguages(catalog);
   loadSettings();
   loadView();
@@ -120,11 +97,11 @@ function boot(): void {
   window.addEventListener("resize", () => renderCanvas());
   document.addEventListener("pointerdown", (ev) => {
     const menu = $("menu");
-    if (!menu.classList.contains("hidden") && !menu.contains(ev.target as Node)) hideMenu();
+    if (!menu.classList.contains("hidden") && !menu.contains(ev.target)) hideMenu();
   });
 }
 
-function loadSettings(): void {
+function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (raw) app.settings = parseSettings(JSON.parse(raw), defaultSettings());
@@ -133,35 +110,35 @@ function loadSettings(): void {
   }
 }
 
-function saveSettings(): void {
+function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, serialize(app.settings));
   applyTheme();
   render();
   scheduleAutosave();
 }
 
-function loadView(): void {
+function loadView() {
   try {
     const raw = localStorage.getItem(VIEW_KEY);
     if (!raw) return;
-    const view = JSON.parse(raw) as ViewState;
+    const view = JSON.parse(raw);
     if (typeof view.x === "number") app.view = view;
   } catch {
     /* ignore */
   }
 }
 
-function saveView(): void {
+function saveView() {
   localStorage.setItem(VIEW_KEY, JSON.stringify(app.view));
 }
 
-function applyTheme(): void {
+function applyTheme() {
   document.documentElement.dataset.theme = app.settings.ui.theme;
   document.documentElement.style.setProperty("--fs", `${app.settings.ui.fontSize}px`);
   document.documentElement.lang = currentLanguage();
 }
 
-function applyStaticLabels(): void {
+function applyStaticLabels() {
   document.title = t("brand");
   $("brand").textContent = t("brand");
   labelButton("btn-new", "action.new");
@@ -197,14 +174,14 @@ function applyStaticLabels(): void {
   $("minimap").title = t("field.minimap");
 }
 
-function labelButton(id: string, key: string): void {
+function labelButton(id, key) {
   const button = $(id);
   if (button.querySelector("svg")) return;
   button.textContent = t(key);
 }
 
-function fillLayoutSelect(): void {
-  const select = $<HTMLSelectElement>("layout-select");
+function fillLayoutSelect() {
+  const select = $("layout-select");
   const current = select.value;
   select.replaceChildren();
   for (const id of LAYOUT_IDS) {
@@ -214,24 +191,24 @@ function fillLayoutSelect(): void {
     select.append(option);
   }
   const active = app.doc.activeLayout ?? "Custom";
-  select.value = LAYOUT_IDS.includes(current as LayoutId) ? current : active;
+  select.value = LAYOUT_IDS.includes(current) ? current : active;
 }
 
-function displayName(kind: "db" | "entity" | "entityPlural", id: string, fallback: string): string {
+function displayName(kind, id, fallback) {
   const key = kind === "db" ? `db.${id}` : kind === "entity" ? `entity.${id}` : `entity.${id}.plural`;
   const value = t(key);
   return value === key ? fallback : value;
 }
 
-function bindChrome(): void {
+function bindChrome() {
   $("btn-new").onclick = () => void newSchema();
   $("btn-load").onclick = () => void loadSchema();
   $("btn-save").onclick = () => void saveSchema(false);
   $("btn-save-as").onclick = () => void saveSchema(true);
   $("btn-export").onclick = () => exportJson();
   $("btn-prompt").onclick = () => openPrompt();
-  $<HTMLSelectElement>("layout-select").onchange = () => {
-    const id = $<HTMLSelectElement>("layout-select").value as LayoutId;
+  $("layout-select").onchange = () => {
+    const id = $("layout-select").value;
     if (!LAYOUT_IDS.includes(id) || id === (app.doc.activeLayout ?? "Custom")) return;
     switchLayout(id);
   };
@@ -242,7 +219,7 @@ function bindChrome(): void {
   $("btn-fit").onclick = () => fit();
   $("btn-zoom-out").onclick = () => setZoom(app.view.zoom / 1.1);
   $("btn-zoom-in").onclick = () => setZoom(app.view.zoom * 1.1);
-  const zoomInput = $<HTMLInputElement>("zoom-input");
+  const zoomInput = $("zoom-input");
   zoomInput.addEventListener("keydown", (ev) => {
     ev.stopPropagation();
     if (ev.key === "Enter") {
@@ -296,8 +273,8 @@ function bindChrome(): void {
   $("minimap").addEventListener("pointerdown", onMinimapDown);
 }
 
-function applyZoomInput(): void {
-  const raw = $<HTMLInputElement>("zoom-input").value.replace("%", "").trim();
+function applyZoomInput() {
+  const raw = $("zoom-input").value.replace("%", "").trim();
   const n = Number(raw);
   if (!Number.isFinite(n)) {
     renderChrome();
@@ -306,7 +283,7 @@ function applyZoomInput(): void {
   setZoom(n / 100);
 }
 
-function setZoom(next: number, cx?: number, cy?: number): void {
+function setZoom(next, cx, cy) {
   const zoom = Math.min(2.8, Math.max(0.25, next));
   const stage = $("stage");
   const rect = stage.getBoundingClientRect();
@@ -322,7 +299,7 @@ function setZoom(next: number, cx?: number, cy?: number): void {
   renderChrome();
 }
 
-function worldFromEvent(ev: { clientX: number; clientY: number }): { x: number; y: number } {
+function worldFromEvent(ev) {
   const rect = $("stage").getBoundingClientRect();
   return {
     x: (ev.clientX - rect.left - app.view.x) / app.view.zoom,
@@ -330,7 +307,7 @@ function worldFromEvent(ev: { clientX: number; clientY: number }): { x: number; 
   };
 }
 
-function findHit(x: number, y: number): { kind: "column" | "header" | "add" | "info" | "collapse" | "key" | "null" | "entity"; entityId: string; columnId?: string } | { kind: "relation"; id: string } | null {
+function findHit(x, y) {
   for (let i = app.doc.entities.length - 1; i >= 0; i -= 1) {
     const entity = app.doc.entities[i];
     const h = entityHeight(entity.collapsed, entity.columns.length);
@@ -350,7 +327,7 @@ function findHit(x: number, y: number): { kind: "column" | "header" | "add" | "i
     if (localX > NODE_W - 16) return { kind: "null", entityId: entity.id, columnId: column.id };
     return { kind: "column", entityId: entity.id, columnId: column.id };
   }
-  let best: { id: string; d: number } | null = null;
+  let best = null;
   for (const relation of app.doc.relations) {
     const points = relationPoints(relation);
     const d = hitDistance(points, x, y);
@@ -359,7 +336,7 @@ function findHit(x: number, y: number): { kind: "column" | "header" | "add" | "i
   return best ? { kind: "relation", id: best.id } : null;
 }
 
-function relationPoints(relation: Relation) {
+function relationPoints(relation) {
   const source = app.doc.entities.find((e) => e.id === relation.sourceEntityId);
   const target = app.doc.entities.find((e) => e.id === relation.targetEntityId);
   if (!source || !target) return [];
@@ -376,18 +353,18 @@ function relationPoints(relation: Relation) {
   return routePath({ ...pair, style: app.settings.ui.edgeRouting, lane });
 }
 
-function trackPointer(ev: PointerEvent): void {
+function trackPointer(ev) {
   if (ev.pointerType === "mouse" && ev.buttons === 0 && ev.type === "pointermove") return;
   app.pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
   if (app.pointers.size >= 2) beginOrUpdatePinch();
 }
 
-function forgetPointer(ev: PointerEvent): void {
+function forgetPointer(ev) {
   app.pointers.delete(ev.pointerId);
   if (app.pointers.size < 2) app.pinch = null;
 }
 
-function beginOrUpdatePinch(): void {
+function beginOrUpdatePinch() {
   const pts = [...app.pointers.values()];
   if (pts.length < 2) return;
   const [a, b] = pts;
@@ -407,7 +384,7 @@ function beginOrUpdatePinch(): void {
   app.pinch.cy = cy;
 }
 
-function onPointerDown(ev: PointerEvent): void {
+function onPointerDown(ev) {
   if (ev.button === 2) return;
   if (app.pointers.size >= 2 || app.pinch) return;
   hideMenu();
@@ -441,7 +418,7 @@ function onPointerDown(ev: PointerEvent): void {
     return;
   }
   if (app.tool !== "select" && (hit.kind === "column" || hit.kind === "key" || hit.kind === "null")) {
-    pickRelationEnd(hit.entityId, hit.columnId!);
+    pickRelationEnd(hit.entityId, hit.columnId);
     return;
   }
   if (hit.kind === "info") {
@@ -497,12 +474,12 @@ function onPointerDown(ev: PointerEvent): void {
   app.selected.add(hit.entityId);
   app.selectedRel = null;
   const before = clone(app.doc);
-  const origin = new Map<string, { x: number; y: number }>();
+  const origin = new Map();
   for (const id of app.selected) {
     const entity = app.doc.entities.find((e) => e.id === id);
     if (entity) origin.set(id, { x: entity.position.x, y: entity.position.y });
   }
-  let edit: DragEntity["edit"] = null;
+  let edit = null;
   const entity = app.doc.entities.find((e) => e.id === hit.entityId);
   const localX = entity ? world.x - entity.position.x : 0;
   if (!additive) {
@@ -531,7 +508,7 @@ function onPointerDown(ev: PointerEvent): void {
   render();
 }
 
-function onPointerMove(ev: PointerEvent): void {
+function onPointerMove(ev) {
   if (app.pinch || app.pointers.size >= 2) return;
   if (!app.drag) return;
   if (app.drag.kind === "pan") {
@@ -558,17 +535,17 @@ function onPointerMove(ev: PointerEvent): void {
   renderCanvas();
 }
 
-function snapCoord(value: number): number {
+function snapCoord(value) {
   return Math.round(value / GRID_STEP) * GRID_STEP;
 }
 
 /** Desktop Ctrl/Cmd-click adds to the selection. Touch and pen stay single-select. */
-function additiveSelect(ev: PointerEvent): boolean {
+function additiveSelect(ev) {
   if (ev.pointerType !== "mouse") return false;
   return ev.ctrlKey || ev.metaKey;
 }
 
-function onPointerUp(ev: PointerEvent): void {
+function onPointerUp(ev) {
   if (app.pinch) return;
   const stage = $("stage");
   if (stage.hasPointerCapture(ev.pointerId)) stage.releasePointerCapture(ev.pointerId);
@@ -599,24 +576,24 @@ function onPointerUp(ev: PointerEvent): void {
   renderChrome();
 }
 
-function onWheel(ev: WheelEvent): void {
+function onWheel(ev) {
   ev.preventDefault();
   const rect = $("stage").getBoundingClientRect();
   const factor = Math.exp(-ev.deltaY * 0.0012 * app.settings.ui.zoomSensitivity);
   setZoom(app.view.zoom * factor, ev.clientX - rect.left, ev.clientY - rect.top);
 }
 
-function onDblClick(ev: MouseEvent): void {
+function onDblClick(ev) {
   const world = worldFromEvent(ev);
   const hit = findHit(world.x, world.y);
   if (hit && "entityId" in hit) openDetail(hit.entityId);
 }
 
-function onContextMenu(ev: MouseEvent): void {
+function onContextMenu(ev) {
   ev.preventDefault();
   const world = worldFromEvent(ev);
   const hit = findHit(world.x, world.y);
-  const items: MenuItem[] = [];
+  const items = [];
   if (!hit) {
     items.push({ label: t("menu.canvas") });
     for (const type of app.settings.entityTypes) {
@@ -660,7 +637,7 @@ function onContextMenu(ev: MouseEvent): void {
   renderCanvas();
 }
 
-function runMenu(id: string, world: { x: number; y: number }, hit: ReturnType<typeof findHit>): void {
+function runMenu(id, world, hit) {
   if (id.startsWith("add:")) {
     const typeId = id.slice(4);
     const type = app.settings.entityTypes.find((t) => t.id === typeId);
@@ -679,9 +656,9 @@ function runMenu(id: string, world: { x: number; y: number }, hit: ReturnType<ty
     return;
   }
   if (id === "paste-json") return void loadSchema();
-  if (id.startsWith("arm:")) return armRelation(id.slice(4) as Cardinality);
+  if (id.startsWith("arm:")) return armRelation(id.slice(4));
   if (id.startsWith("rel-card:") && app.selectedRel) {
-    const card = id.slice(9) as Cardinality;
+    const card = id.slice(9);
     mutate((doc) => {
       const relation = doc.relations.find((r) => r.id === app.selectedRel);
       if (relation) relation.cardinality = card;
@@ -743,13 +720,13 @@ function runMenu(id: string, world: { x: number; y: number }, hit: ReturnType<ty
   if (id === "delete") deleteSelected();
 }
 
-function remapNested(node: NestedNode | null): NestedNode | null {
+function remapNested(node) {
   if (!node) return null;
   if (node.kind === "array") return { kind: "array", of: remapNested(node.of), comment: node.comment };
   return { kind: "object", fields: node.fields.map((f) => ({ ...f, id: uid("col"), nested: remapNested(f.nested) })) };
 }
 
-function uniqueName(doc: SchemaDoc, base: string): string {
+function uniqueName(doc, base) {
   const names = new Set(doc.entities.map((e) => e.name));
   if (!names.has(base)) return base;
   let i = 2;
@@ -757,9 +734,9 @@ function uniqueName(doc: SchemaDoc, base: string): string {
   return `${base}_${i}`;
 }
 
-function showMenu(x: number, y: number, items: MenuItem[], onPick: (id: string) => void): void {
+function showMenu(x, y, items, onPick) {
   const menu = $("menu");
-  menu.innerHTML = "";
+  menu.replaceChildren();
   for (const item of items) {
     if ("sep" in item) {
       const sep = document.createElement("div");
@@ -798,15 +775,15 @@ function showMenu(x: number, y: number, items: MenuItem[], onPick: (id: string) 
   const pad = 4;
   const w = 220;
   const h = items.length * 20 + 8;
-  menu.style.left = `${Math.min(x, window.innerWidth - w - pad)}px`;
-  menu.style.top = `${Math.min(y, window.innerHeight - h - pad)}px`;
+  menu.style.left = cssPx(Math.min(x, window.innerWidth - w - pad));
+  menu.style.top = cssPx(Math.min(y, window.innerHeight - h - pad));
 }
 
-function hideMenu(): void {
+function hideMenu() {
   $("menu").classList.add("hidden");
 }
 
-function armRelation(card: Cardinality): void {
+function armRelation(card) {
   app.tool = card;
   app.relSource = null;
   setStatus("status.armRelation", { card: `card.${card}` });
@@ -814,7 +791,7 @@ function armRelation(card: Cardinality): void {
   showToast(t("toast.relationHint"));
 }
 
-function pickRelationEnd(entityId: string, columnId: string): void {
+function pickRelationEnd(entityId, columnId) {
   if (app.tool === "select") return;
   if (!app.relSource) {
     app.relSource = { entityId, columnId };
@@ -855,7 +832,7 @@ function pickRelationEnd(entityId: string, columnId: string): void {
   render();
 }
 
-function mutate(fn: (doc: SchemaDoc) => void): void {
+function mutate(fn) {
   app.layoutReset = null;
   const before = clone(app.doc);
   fn(app.doc);
@@ -866,11 +843,11 @@ function mutate(fn: (doc: SchemaDoc) => void): void {
   render();
 }
 
-function syncActivePositions(): void {
+function syncActivePositions() {
   captureActive(app.doc);
 }
 
-function switchLayout(id: LayoutId): void {
+function switchLayout(id) {
   const before = clone(app.doc);
   applyLayout(app.doc, id);
   app.doc.meta.updatedAt = new Date().toISOString();
@@ -881,7 +858,7 @@ function switchLayout(id: LayoutId): void {
   render();
 }
 
-function resetActiveLayout(): void {
+function resetActiveLayout() {
   const id = app.doc.activeLayout ?? "Custom";
   if (id === "Custom") return;
   const before = clone(app.doc);
@@ -894,24 +871,29 @@ function resetActiveLayout(): void {
   render();
 }
 
-function markDirty(): void {
+function markDirty() {
   app.dirty = true;
   scheduleAutosave();
   renderChrome();
 }
 
 let saveTimer = 0;
-function scheduleAutosave(): void {
+function scheduleAutosave() {
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => void autosave(), 250);
 }
 
-async function autosave(): Promise<void> {
+async function autosave() {
   if (!app.handle || !app.dirty) return;
+  const handle = app.handle;
   try {
-    const ok = await ensurePermission(app.handle, "readwrite");
+    const ok = await ensurePermission(handle, "readwrite");
     if (!ok) return;
-    await writeHandle(app.handle, serialize(app.doc));
+    // Read the document after permission resolves. A reorder dropped during
+    // that wait must be the text that lands on disk.
+    if (!app.dirty || app.handle !== handle) return;
+    await writeHandle(handle, serialize(app.doc));
+    if (app.handle !== handle) return;
     app.dirty = false;
     setStatus("status.autosaved", { file: app.fileLabel });
     renderChrome();
@@ -923,7 +905,21 @@ async function autosave(): Promise<void> {
   }
 }
 
-function undo(): void {
+/**
+ * Write the live document now. A loaded or previously saved file goes back to
+ * that handle. A document that has never had one opens Save As.
+ */
+async function persistNow() {
+  window.clearTimeout(saveTimer);
+  if (app.handle) {
+    app.dirty = true;
+    await autosave();
+    return;
+  }
+  await saveSchema(true);
+}
+
+function undo() {
   // After a reset, switches are not on the stack. Replay undo against the
   // post-reset snapshot so redo puts that reset back, not the later switch.
   const live = app.layoutReset ?? app.doc;
@@ -936,7 +932,7 @@ function undo(): void {
   render();
 }
 
-function redo(): void {
+function redo() {
   app.layoutReset = null;
   const next = app.history.redo(app.doc);
   if (!next) return;
@@ -946,7 +942,7 @@ function redo(): void {
   render();
 }
 
-function deleteSelected(): void {
+function deleteSelected() {
   if (app.selectedRel && app.selected.size === 0) {
     const id = app.selectedRel;
     mutate((doc) => {
@@ -958,7 +954,7 @@ function deleteSelected(): void {
   if (app.selected.size === 0) return;
   const ids = new Set(app.selected);
   mutate((doc) => {
-    const colIds = new Set<string>();
+    const colIds = new Set();
     for (const entity of doc.entities) {
       if (ids.has(entity.id)) for (const column of entity.columns) colIds.add(column.id);
     }
@@ -971,7 +967,7 @@ function deleteSelected(): void {
   app.selected.clear();
 }
 
-function onKey(ev: KeyboardEvent): void {
+function onKey(ev) {
   const typing = isTyping(ev.target);
   if (ev.key === "Escape") {
     hideMenu();
@@ -1038,17 +1034,17 @@ function onKey(ev: KeyboardEvent): void {
   }
 }
 
-function onKeyUp(ev: KeyboardEvent): void {
+function onKeyUp(ev) {
   if (ev.key === " ") app.space = false;
 }
 
-function isTyping(target: EventTarget | null): boolean {
+function isTyping(target) {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
-async function newSchema(): Promise<void> {
+async function newSchema() {
   if (app.dirty && !window.confirm(t("confirm.discardNew"))) return;
   app.doc = emptySchema();
   ensureLayouts(app.doc);
@@ -1064,17 +1060,17 @@ async function newSchema(): Promise<void> {
   render();
 }
 
-async function loadSchema(): Promise<void> {
+async function loadSchema() {
   if (app.dirty && !window.confirm(t("confirm.discardLoad"))) return;
   const picked = await pickOpen();
   if (!picked) return;
   adoptText(picked.text, picked.name, picked.handle);
 }
 
-function adoptText(text: string, name: string, handle: FileSystemFileHandle | null): void {
+function adoptText(text, name, handle) {
   try {
-    const parsed = JSON.parse(text) as unknown;
-    if (parsed && typeof parsed === "object" && (parsed as { kind?: string }).kind === "schematic.settings") {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === "object" && (parsed).kind === "schematic.settings") {
       app.settings = parseSettings(parsed, defaultSettings());
       saveSettings();
       showToast(t("toast.settingsLoaded"));
@@ -1085,7 +1081,7 @@ function adoptText(text: string, name: string, handle: FileSystemFileHandle | nu
     app.layoutReset = null;
     app.history.reset();
     app.handle = handle;
-    app.fileLabel = name;
+    app.fileLabel = sanitizeFileName(name, "schema.json");
     app.dirty = false;
     app.selected.clear();
     void rememberHandle(handle);
@@ -1097,7 +1093,7 @@ function adoptText(text: string, name: string, handle: FileSystemFileHandle | nu
   }
 }
 
-async function saveSchema(forceNew: boolean): Promise<void> {
+async function saveSchema(forceNew) {
   const text = serialize(app.doc);
   try {
     if (!forceNew && app.handle) {
@@ -1117,7 +1113,7 @@ async function saveSchema(forceNew: boolean): Promise<void> {
       }
       if (!handle) return;
       app.handle = handle;
-      app.fileLabel = handle.name;
+      app.fileLabel = sanitizeFileName(handle.name, "schema.json");
       await rememberHandle(handle);
     }
     app.dirty = false;
@@ -1128,19 +1124,19 @@ async function saveSchema(forceNew: boolean): Promise<void> {
   }
 }
 
-function exportJson(): void {
+function exportJson() {
   downloadText(schemaFileName(app.doc), serialize(app.doc), "application/json");
   setStatus("status.exported");
   renderChrome();
 }
 
-async function restoreLastFile(): Promise<void> {
+async function restoreLastFile() {
   const handle = await recallHandle();
   if (!handle) return;
   try {
     const perm = await handle.queryPermission({ mode: "read" });
     if (perm !== "granted") {
-      app.fileLabel = handle.name;
+      app.fileLabel = sanitizeFileName(handle.name, "schema.json");
       setStatus("status.lastFile", { file: handle.name });
       renderChrome();
       showToast(t("toast.lastFile", { file: handle.name }));
@@ -1157,14 +1153,14 @@ async function restoreLastFile(): Promise<void> {
   }
 }
 
-async function reopen(handle: FileSystemFileHandle): Promise<void> {
+async function reopen(handle) {
   const ok = await ensurePermission(handle, "read");
   if (!ok) return;
   const text = await readHandle(handle);
   adoptText(text, handle.name, handle);
 }
 
-function fit(): void {
+function fit() {
   const stage = $("stage");
   const rect = stage.getBoundingClientRect();
   if (app.doc.entities.length === 0) {
@@ -1196,7 +1192,7 @@ function fit(): void {
   renderChrome();
 }
 
-function focusEntity(id: string): void {
+function focusEntity(id) {
   const entity = app.doc.entities.find((e) => e.id === id);
   if (!entity) return;
   const rect = $("stage").getBoundingClientRect();
@@ -1208,39 +1204,44 @@ function focusEntity(id: string): void {
   render();
 }
 
-function render(): void {
+function render() {
   renderCanvas();
   renderChrome();
 }
 
-function setStatus(key: string, vars: Record<string, string | number> = {}): void {
+function setStatus(key, vars = {}) {
   app.statusKey = key;
   app.statusVars = vars;
 }
 
-function statusText(): string {
-  const vars: Record<string, string | number> = {};
+function statusText() {
+  const vars = {};
   for (const [name, value] of Object.entries(app.statusVars)) {
     vars[name] = typeof value === "string" && (value.startsWith("card.") || value.startsWith("layout.")) ? t(value) : value;
   }
   return t(app.statusKey, vars);
 }
 
-function renderChrome(): void {
+function renderChrome() {
   const file = $("file-name");
   file.textContent = app.fileLabel;
   file.classList.toggle("dirty", app.dirty);
-  const zoomField = $<HTMLInputElement>("zoom-input");
+  const zoomField = $("zoom-input");
   if (document.activeElement !== zoomField) zoomField.value = String(Math.round(app.view.zoom * 100));
   const selected = describeSelection();
-  $("stat-sel").innerHTML = `${t("status.selection")} <strong>${selected}</strong>`;
+  const statSel = $("stat-sel");
+  statSel.replaceChildren();
+  statSel.append(document.createTextNode(`${t("status.selection")} `));
+  const strong = document.createElement("strong");
+  strong.textContent = selected;
+  statSel.append(strong);
   $("stat-file").textContent = app.dirty ? t("status.unsaved") : app.handle ? t("status.saved") : t("status.memory");
   $("stat-file").classList.toggle("warn", app.dirty);
   $("stat-mode").textContent = statusText();
   $("btn-undo").toggleAttribute("disabled", !app.history.canUndo());
   $("btn-redo").toggleAttribute("disabled", !app.history.canRedo());
   const layout = app.doc.activeLayout ?? "Custom";
-  const layoutSelect = $<HTMLSelectElement>("layout-select");
+  const layoutSelect = $("layout-select");
   if (layoutSelect.value !== layout) layoutSelect.value = layout;
   $("btn-layout-reset").toggleAttribute("disabled", layout === "Custom");
   $("btn-select").classList.toggle("active", app.tool === "select");
@@ -1255,7 +1256,7 @@ function renderChrome(): void {
   $("btn-snap").setAttribute("aria-pressed", String(app.settings.ui.snapToGrid));
 }
 
-function describeSelection(): string {
+function describeSelection() {
   if (app.selectedRel) {
     const relation = app.doc.relations.find((r) => r.id === app.selectedRel);
     if (!relation) return t("selection.relation");
@@ -1269,13 +1270,57 @@ function describeSelection(): string {
   return entity?.name ?? t("selection.entity");
 }
 
-function svgEl<K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
-  const el = document.createElementNS("http://www.w3.org/2000/svg", name);
-  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * Create an SVG element and set attributes from our own geometry.
+ * Path and transform values are checked before they are written.
+ * @param {string} name
+ * @param {Record<string, string | number>} [attrs]
+ * @returns {SVGElement}
+ */
+function svgEl(name, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attrs)) {
+    const raw = String(value);
+    if (key === "d") {
+      const safe = sanitizePathD(raw);
+      if (safe) el.setAttribute(key, safe);
+      continue;
+    }
+    if (key === "transform") {
+      const safe = sanitizeTransform(raw);
+      if (safe) el.setAttribute(key, safe);
+      continue;
+    }
+    if (key === "id") {
+      const safe = sanitizeDomId(raw) || "n";
+      el.setAttribute(key, safe);
+      continue;
+    }
+    el.setAttribute(key, raw);
+  }
   return el;
 }
 
-function renderCanvas(): void {
+/**
+ * Table header built with DOM methods. Labels are text nodes, never markup.
+ * @param {string[]} labels
+ * @returns {HTMLTableSectionElement}
+ */
+function tableHead(labels) {
+  const thead = document.createElement("thead");
+  const tr = document.createElement("tr");
+  for (const label of labels) {
+    const th = document.createElement("th");
+    th.textContent = label;
+    tr.append(th);
+  }
+  thead.append(tr);
+  return thead;
+}
+
+function renderCanvas() {
   const stage = $("stage");
   const rect = stage.getBoundingClientRect();
   stage.setAttribute("viewBox", `0 0 ${Math.max(1, rect.width)} ${Math.max(1, rect.height)}`);
@@ -1290,7 +1335,7 @@ function renderCanvas(): void {
   if (app.settings.ui.showMinimap) drawMinimap();
 }
 
-function grid(): SVGElement {
+function grid() {
   const g = svgEl("g", { opacity: "0.35" });
   const step = GRID_STEP;
   const rect = $("stage").getBoundingClientRect();
@@ -1307,7 +1352,7 @@ function grid(): SVGElement {
   return g;
 }
 
-function drawRelation(relation: Relation, _warnings: ReturnType<typeof computeWarnings>): SVGGElement {
+function drawRelation(relation, _warnings) {
   const g = svgEl("g");
   const points = relationPoints(relation);
   if (points.length < 2) return g;
@@ -1345,7 +1390,7 @@ function drawRelation(relation: Relation, _warnings: ReturnType<typeof computeWa
   return g;
 }
 
-function boxOf(entity: Entity) {
+function boxOf(entity) {
   return {
     x: entity.position.x,
     y: entity.position.y,
@@ -1354,7 +1399,7 @@ function boxOf(entity: Entity) {
   };
 }
 
-function markAt(anchor: { x: number; y: number }, kind: string, dir: 1 | -1, stroke = "var(--rel)", selected = false): SVGGElement {
+function markAt(anchor, kind, dir, stroke = "var(--rel)", selected = false) {
   const g = svgEl("g", {
     transform: `translate(${anchor.x} ${anchor.y}) scale(${dir} 1)`,
     stroke,
@@ -1363,8 +1408,8 @@ function markAt(anchor: { x: number; y: number }, kind: string, dir: 1 | -1, str
     "stroke-linecap": "square",
     "vector-effect": "non-scaling-stroke",
   });
-  const add = (d: string) => g.append(svgEl("path", { d }));
-  const ring = (cx: number) => g.append(svgEl("circle", { cx, cy: 0, r: 2.4 }));
+  const add = (d) => g.append(svgEl("path", { d }));
+  const ring = (cx) => g.append(svgEl("circle", { cx, cy: 0, r: 2.4 }));
   /* Glyphs are drawn in +x, then scaled by dir. Fingers sit on the line side (x=0). */
   if (kind === "one") {
     add("M0 0h12");
@@ -1395,7 +1440,7 @@ function markAt(anchor: { x: number; y: number }, kind: string, dir: 1 | -1, str
   return g;
 }
 
-function drawEntity(entity: Entity, warnings: ReturnType<typeof computeWarnings>): SVGGElement {
+function drawEntity(entity, warnings) {
   const g = svgEl("g", { transform: `translate(${entity.position.x} ${entity.position.y})` });
   const h = entityHeight(entity.collapsed, entity.columns.length);
   const selected = app.selected.has(entity.id);
@@ -1417,10 +1462,11 @@ function drawEntity(entity: Entity, warnings: ReturnType<typeof computeWarnings>
   g.append(badge);
   const title = svgEl("text", { x: 28, y: 14, fill: "var(--ink)", "font-size": 11, "font-family": "var(--font)", "font-weight": 700 });
   title.textContent = clip(entity.name, 18);
-  const titleClip = svgEl("clipPath", { id: `clip-${entity.id}` });
+  const clipId = clipPathId(entity.id, app.doc.entities.indexOf(entity));
+  const titleClip = svgEl("clipPath", { id: clipId });
   titleClip.append(svgEl("rect", { x: 26, y: 1, width: NODE_W - 64, height: HEADER_H - 2 }));
   g.append(titleClip);
-  title.setAttribute("clip-path", `url(#clip-${entity.id})`);
+  title.setAttribute("clip-path", `url(#${clipId})`);
   g.append(title);
   g.append(headerIcon(entity.collapsed ? "expand" : "collapse", NODE_W - 30, 4));
   g.append(headerIcon("info", NODE_W - 14, 4));
@@ -1479,7 +1525,7 @@ function drawEntity(entity: Entity, warnings: ReturnType<typeof computeWarnings>
   return g;
 }
 
-function headerIcon(kind: "info" | "collapse" | "expand", x: number, y: number): SVGGElement {
+function headerIcon(kind, x, y) {
   const g = svgEl("g", { transform: `translate(${x} ${y})`, stroke: "var(--ink-dim)", fill: "none", "stroke-width": 1.2 });
   if (kind === "info") {
     g.append(svgEl("circle", { cx: 6, cy: 6, r: 4.4 }));
@@ -1492,11 +1538,11 @@ function headerIcon(kind: "info" | "collapse" | "expand", x: number, y: number):
   return g;
 }
 
-function clip(text: string, n: number): string {
+function clip(text, n) {
   return text.length > n ? `${text.slice(0, n - 1)}…` : text;
 }
 
-function drawMinimap(): void {
+function drawMinimap() {
   const host = $("minimap");
   host.classList.remove("hidden");
   const svg = host.querySelector("svg") ?? document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1542,7 +1588,7 @@ function drawMinimap(): void {
   }));
 }
 
-function onMinimapDown(ev: PointerEvent): void {
+function onMinimapDown(ev) {
   const svg = $("minimap").querySelector("svg");
   if (!svg) return;
   const bounds = svg.getBoundingClientRect();
@@ -1570,7 +1616,7 @@ function onMinimapDown(ev: PointerEvent): void {
   renderCanvas();
 }
 
-function openNameEditor(kind: "entity" | "column", entityId: string, columnId?: string): void {
+function openNameEditor(kind, entityId, columnId = undefined) {
   const entity = app.doc.entities.find((e) => e.id === entityId);
   if (!entity) return;
   const column = columnId ? entity.columns.find((c) => c.id === columnId) : undefined;
@@ -1618,7 +1664,7 @@ function openNameEditor(kind: "entity" | "column", entityId: string, columnId?: 
   input.select();
 }
 
-function openTypeEditor(entityId: string, columnId: string): void {
+function openTypeEditor(entityId, columnId) {
   const entity = app.doc.entities.find((e) => e.id === entityId);
   const column = entity?.columns.find((c) => c.id === columnId);
   if (!entity || !column) return;
@@ -1655,21 +1701,22 @@ function openTypeEditor(entityId: string, columnId: string): void {
   select.focus();
 }
 
-function placeInline(worldX: number, worldY: number, width: number, height: number): void {
+function placeInline(worldX, worldY, width, height) {
   const host = $("inline");
-  host.style.left = `${app.view.x + worldX * app.view.zoom}px`;
-  host.style.top = `${app.view.y + worldY * app.view.zoom}px`;
-  host.style.width = `${width * app.view.zoom}px`;
-  host.style.height = `${height * app.view.zoom}px`;
+  host.style.left = cssPx(app.view.x + worldX * app.view.zoom);
+  host.style.top = cssPx(app.view.y + worldY * app.view.zoom);
+  host.style.width = cssPx(width * app.view.zoom);
+  host.style.height = cssPx(height * app.view.zoom);
 }
 
-function closeOverlay(): void {
+function closeOverlay() {
   hideCommentTip();
-  $("overlay").classList.add("hidden");
-  $("overlay").innerHTML = "";
+  const overlay = $("overlay");
+  overlay.classList.add("hidden");
+  overlay.replaceChildren();
 }
 
-function openOverlay(node: HTMLElement): void {
+function openOverlay(node) {
   const overlay = $("overlay");
   overlay.classList.remove("hidden");
   overlay.replaceChildren(node);
@@ -1678,26 +1725,29 @@ function openOverlay(node: HTMLElement): void {
   };
 }
 
-function openPrompt(): void {
+function openPrompt() {
   const panel = panelShell(t("dialog.exportPrompt"), () => closeOverlay());
-  const body = panel.querySelector(".panel-body") as HTMLElement;
+  const body = panel.querySelector(".panel-body");
   const text = schemaToPrompt(app.doc, app.settings);
   const area = document.createElement("textarea");
   area.className = "prompt-view";
   area.readOnly = true;
   area.value = text;
   body.append(area);
-  const foot = panel.querySelector(".panel-foot") as HTMLElement;
+  const foot = panel.querySelector(".panel-foot");
   foot.append(action(t("action.copy"), () => {
     void navigator.clipboard.writeText(text).then(() => showToast(t("toast.promptCopied")));
   }));
-  foot.append(action(t("action.downloadMd"), () => downloadText(`${app.doc.meta.name || "schema"}.prompt.md`, text, "text/markdown")));
+  foot.append(action(t("action.downloadMd"), () => {
+    const stem = sanitizeFileName(app.doc.meta.name || "schema", "schema").replace(/\.prompt\.md$/i, "");
+    downloadText(`${stem}.prompt.md`, text, "text/markdown");
+  }));
   openOverlay(panel);
 }
 
-function openSettings(): void {
+function openSettings() {
   const panel = panelShell(t("dialog.settings"), () => closeOverlay());
-  const body = panel.querySelector(".panel-body") as HTMLElement;
+  const body = panel.querySelector(".panel-body");
   const tabs = document.createElement("div");
   tabs.className = "tabs";
   const pages = [
@@ -1705,9 +1755,8 @@ function openSettings(): void {
     ["data types", "tab.dataTypes"],
     ["databases", "tab.databases"],
     ["entity types", "tab.entityTypes"],
-  ] as const;
-  type SettingsPage = (typeof pages)[number][0];
-  let page: SettingsPage = "interface";
+  ];
+  let page = "interface";
   const mount = document.createElement("div");
   const draw = () => {
     tabs.replaceChildren();
@@ -1729,7 +1778,7 @@ function openSettings(): void {
     if (page === "entity types") mount.append(entityTypeTable());
   };
   body.append(tabs, mount);
-  const foot = panel.querySelector(".panel-foot") as HTMLElement;
+  const foot = panel.querySelector(".panel-foot");
   foot.append(action(t("action.exportSettings"), () => downloadText(settingsFileName(), serialize(app.settings), "application/json")));
   foot.append(action(t("action.importSettings"), () => void importSettings()));
   foot.append(action(t("action.resetDefaults"), () => {
@@ -1746,7 +1795,7 @@ function openSettings(): void {
   openOverlay(panel);
 }
 
-function interfaceForm(): HTMLElement {
+function interfaceForm() {
   const form = document.createElement("div");
   form.className = "grid-form";
   const ui = app.settings.ui;
@@ -1765,7 +1814,7 @@ function interfaceForm(): HTMLElement {
     ],
     ui.theme,
     (v) => {
-      app.settings.ui.theme = v as ThemeId;
+      app.settings.ui.theme = v;
       saveSettings();
     },
   ));
@@ -1792,7 +1841,7 @@ function interfaceForm(): HTMLElement {
     [["orthogonal", t("route.orthogonal")], ["straight", t("route.straight")], ["curved", t("route.curved")]],
     ui.edgeRouting,
     (v) => {
-      app.settings.ui.edgeRouting = v as EdgeRouting;
+      app.settings.ui.edgeRouting = v;
       saveSettings();
     },
   ));
@@ -1823,7 +1872,7 @@ function interfaceForm(): HTMLElement {
   return form;
 }
 
-async function importSettings(): Promise<void> {
+async function importSettings() {
   const picked = await pickOpen();
   if (!picked) return;
   try {
@@ -1837,11 +1886,11 @@ async function importSettings(): Promise<void> {
   }
 }
 
-function dataTypeTable(): HTMLElement {
+function dataTypeTable() {
   const wrap = document.createElement("div");
   const table = document.createElement("table");
   table.className = "data";
-  table.innerHTML = `<thead><tr><th>${t("col.name")}</th><th>${t("col.primitive")}</th><th>${t("col.bytes")}</th><th>${t("col.database")}</th><th></th></tr></thead>`;
+  table.append(tableHead([t("col.name"), t("col.primitive"), t("col.bytes"), t("col.database"), ""]));
   const body = document.createElement("tbody");
   for (const dt of app.settings.dataTypes) {
     const tr = document.createElement("tr");
@@ -1874,11 +1923,11 @@ function dataTypeTable(): HTMLElement {
   return wrap;
 }
 
-function databaseTable(): HTMLElement {
+function databaseTable() {
   const wrap = document.createElement("div");
   const table = document.createElement("table");
   table.className = "data";
-  table.innerHTML = `<thead><tr><th>${t("col.id")}</th><th>${t("col.name")}</th><th></th></tr></thead>`;
+  table.append(tableHead([t("col.id"), t("col.name"), ""]));
   const body = document.createElement("tbody");
   for (const db of app.settings.databases) {
     const tr = document.createElement("tr");
@@ -1906,11 +1955,11 @@ function databaseTable(): HTMLElement {
   return wrap;
 }
 
-function entityTypeTable(): HTMLElement {
+function entityTypeTable() {
   const wrap = document.createElement("div");
   const table = document.createElement("table");
   table.className = "data";
-  table.innerHTML = `<thead><tr><th>${t("col.id")}</th><th>${t("col.name")}</th><th>${t("col.plural")}</th><th></th></tr></thead>`;
+  table.append(tableHead([t("col.id"), t("col.name"), t("col.plural"), ""]));
   const body = document.createElement("tbody");
   for (const et of app.settings.entityTypes) {
     const tr = document.createElement("tr");
@@ -1938,10 +1987,10 @@ function entityTypeTable(): HTMLElement {
   return wrap;
 }
 
-const detailPage = new Map<string, "record" | "columns" | "indexes" | "constraints" | "enums">();
-let detailSession: { entityId: string; before: SchemaDoc; local: History } | null = null;
+const detailPage = new Map();
+let detailSession = null;
 
-function openDetail(entityId: string, keepPage = true): void {
+function openDetail(entityId, keepPage = true) {
   const entity = app.doc.entities.find((e) => e.id === entityId);
   if (!entity) return;
   if (!detailSession || detailSession.entityId !== entityId) {
@@ -1966,9 +2015,9 @@ function openDetail(entityId: string, keepPage = true): void {
     render();
   };
   const panel = panelShell(t("dialog.detail", { name: entity.name }), finish, { floating: true, boxKey: "detail" });
-  const closeBtn = panel.querySelector(".panel-head button") as HTMLButtonElement;
+  const closeBtn = panel.querySelector(".panel-head button");
   closeBtn.title = t("dialog.closeCommits");
-  const body = panel.querySelector(".panel-body") as HTMLElement;
+  const body = panel.querySelector(".panel-body");
   const tabs = document.createElement("div");
   tabs.className = "tabs";
   const pages = [
@@ -1977,9 +2026,8 @@ function openDetail(entityId: string, keepPage = true): void {
     ["indexes", "tab.indexes"],
     ["constraints", "tab.constraints"],
     ["enums", "tab.enums"],
-  ] as const;
-  type DetailPage = (typeof pages)[number][0];
-  let page: DetailPage = keepPage ? detailPage.get(entityId) ?? "record" : "record";
+  ];
+  let page = keepPage ? detailPage.get(entityId) ?? "record" : "record";
   const mount = document.createElement("div");
   const noteLocal = () => {
     local.pushBefore(clone(app.doc));
@@ -2006,7 +2054,7 @@ function openDetail(entityId: string, keepPage = true): void {
     if (page === "indexes") mount.append(indexEditor(live, () => openDetail(entityId), noteLocal));
     if (page === "constraints") mount.append(constraintEditor(live, () => openDetail(entityId), noteLocal));
     if (page === "enums") mount.append(enumEditor(() => openDetail(entityId), noteLocal));
-    (panel.querySelector(".title") as HTMLElement).textContent = t("dialog.detail", { name: live.name });
+    (panel.querySelector(".title")).textContent = t("dialog.detail", { name: live.name });
     undoBtn.toggleAttribute("disabled", !local.canUndo());
     redoBtn.toggleAttribute("disabled", !local.canRedo());
   };
@@ -2027,19 +2075,19 @@ function openDetail(entityId: string, keepPage = true): void {
     renderCanvas();
   });
   body.append(tabs, mount);
-  const foot = panel.querySelector(".panel-foot") as HTMLElement;
+  const foot = panel.querySelector(".panel-foot");
   foot.append(undoBtn, redoBtn);
   draw();
   openOverlay(panel);
 }
 
-function touch(): void {
+function touch() {
   app.doc.meta.updatedAt = new Date().toISOString();
   app.dirty = true;
   renderChrome();
 }
 
-function recordForm(entity: Entity, noteLocal: () => void): HTMLElement {
+function recordForm(entity, noteLocal) {
   const form = document.createElement("div");
   form.className = "grid-form";
   addRow(form, t("field.name"), textInput(entity.name, (v) => { noteLocal(); entity.name = v; touch(); }));
@@ -2062,12 +2110,15 @@ function recordForm(entity: Entity, noteLocal: () => void): HTMLElement {
   return form;
 }
 
-function columnEditor(entity: Entity, reopen: () => void, noteLocal: () => void): HTMLElement {
+function columnEditor(entity, reopen, noteLocal) {
   const wrap = document.createElement("div");
   wrap.append(help(t("help.columns")));
   const table = document.createElement("table");
   table.className = "data";
-  table.innerHTML = `<thead><tr><th>${t("col.key")}</th><th>${t("col.name")}</th><th>${t("col.type")}</th><th>${t("col.nullable")}</th><th>${t("col.unique")}</th><th>${t("col.default")}</th><th>${t("col.comment")}</th><th>${t("col.nested")}</th><th>${t("col.reorder")}</th><th></th></tr></thead>`;
+  table.append(tableHead([
+    t("col.key"), t("col.name"), t("col.type"), t("col.nullable"), t("col.unique"),
+    t("col.default"), t("col.comment"), t("col.nested"), t("col.reorder"), "",
+  ]));
   const body = document.createElement("tbody");
   entity.columns.forEach((column, index) => {
     const tr = document.createElement("tr");
@@ -2127,7 +2178,7 @@ function columnEditor(entity: Entity, reopen: () => void, noteLocal: () => void)
   return wrap;
 }
 
-function openNested(field: Field, onChange: () => void): void {
+function openNested(field, onChange) {
   const box = document.createElement("div");
   box.className = "panel";
   const head = document.createElement("div");
@@ -2145,7 +2196,7 @@ function openNested(field: Field, onChange: () => void): void {
     body.append(help(t("help.nested")));
     const kind = document.createElement("div");
     kind.className = "tabs";
-    for (const name of ["scalar", "object", "array"] as const) {
+    for (const name of ["scalar", "object", "array"]) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = t(`nested.${name}`);
@@ -2174,14 +2225,14 @@ function openNested(field: Field, onChange: () => void): void {
   $("overlay").replaceChildren(box);
 }
 
-function findEntityId(field: Field): string {
+function findEntityId(field) {
   for (const entity of app.doc.entities) {
     if (containsField(entity.columns, field.id)) return entity.id;
   }
   return app.doc.entities[0]?.id ?? "";
 }
 
-function containsField(fields: Field[], id: string): boolean {
+function containsField(fields, id) {
   for (const field of fields) {
     if (field.id === id) return true;
     if (field.nested && nestedHas(field.nested, id)) return true;
@@ -2189,21 +2240,21 @@ function containsField(fields: Field[], id: string): boolean {
   return false;
 }
 
-function nestedHas(node: NestedNode, id: string): boolean {
+function nestedHas(node, id) {
   if (node.kind === "array") return node.of ? nestedHas(node.of, id) : false;
   return containsField(node.fields, id);
 }
 
-function findDetailPanel(): HTMLElement {
+function findDetailPanel() {
   return document.createElement("div");
 }
 
-function nestedObjectEditor(node: Extract<NestedNode, { kind: "object" }>, redraw: () => void, onChange: () => void): HTMLElement {
+function nestedObjectEditor(node, redraw, onChange) {
   const wrap = document.createElement("div");
   wrap.className = "nested-box";
   const table = document.createElement("table");
   table.className = "data";
-  table.innerHTML = `<thead><tr><th>${t("col.name")}</th><th>${t("col.type")}</th><th>${t("col.nullable")}</th><th>${t("col.nested")}</th><th></th></tr></thead>`;
+  table.append(tableHead([t("col.name"), t("col.type"), t("col.nullable"), t("col.nested"), ""]));
   const body = document.createElement("tbody");
   for (const field of node.fields) {
     const tr = document.createElement("tr");
@@ -2240,7 +2291,7 @@ function nestedObjectEditor(node: Extract<NestedNode, { kind: "object" }>, redra
   return wrap;
 }
 
-function nestedArrayEditor(node: Extract<NestedNode, { kind: "array" }>, redraw: () => void, onChange: () => void): HTMLElement {
+function nestedArrayEditor(node, redraw, onChange) {
   const wrap = document.createElement("div");
   wrap.className = "nested-box";
   wrap.append(help(t("help.array")));
@@ -2264,7 +2315,7 @@ function nestedArrayEditor(node: Extract<NestedNode, { kind: "array" }>, redraw:
   return wrap;
 }
 
-function indexEditor(entity: Entity, reopen: () => void, noteLocal: () => void): HTMLElement {
+function indexEditor(entity, reopen, noteLocal) {
   const wrap = document.createElement("div");
   for (const index of entity.indexes) {
     const box = document.createElement("div");
@@ -2297,7 +2348,7 @@ function indexEditor(entity: Entity, reopen: () => void, noteLocal: () => void):
   return wrap;
 }
 
-function constraintEditor(entity: Entity, reopen: () => void, noteLocal: () => void): HTMLElement {
+function constraintEditor(entity, reopen, noteLocal) {
   const wrap = document.createElement("div");
   for (const constraint of entity.constraints) {
     const box = document.createElement("div");
@@ -2307,7 +2358,7 @@ function constraintEditor(entity: Entity, reopen: () => void, noteLocal: () => v
     addRow(form, t("field.name"), textInput(constraint.name, (v) => { noteLocal(); constraint.name = v; touch(); }));
     addRow(form, t("field.kind"), selectInput(CONSTRAINT_KINDS.map((k) => [k, t(`kind.${k}`)]), constraint.kind, (v) => {
       noteLocal();
-      constraint.kind = v as ConstraintKind;
+      constraint.kind = v;
       touch();
     }));
     addRow(form, t("field.expression"), areaInput(constraint.expression, (v) => { noteLocal(); constraint.expression = v; touch(); }));
@@ -2331,7 +2382,7 @@ function constraintEditor(entity: Entity, reopen: () => void, noteLocal: () => v
   return wrap;
 }
 
-function enumEditor(reopen: () => void, noteLocal: () => void): HTMLElement {
+function enumEditor(reopen, noteLocal) {
   const wrap = document.createElement("div");
   wrap.append(help(t("help.enums")));
   for (const item of app.doc.enums) {
@@ -2363,13 +2414,11 @@ function enumEditor(reopen: () => void, noteLocal: () => void): HTMLElement {
   return wrap;
 }
 
-function columnChecks(entity: Entity, selected: string[], onChange: (ids: string[]) => void): HTMLElement {
+function columnChecks(entity, selected, onChange) {
   const wrap = document.createElement("div");
   for (const column of entity.columns) {
     const label = document.createElement("label");
-    label.style.display = "inline-flex";
-    label.style.gap = "4px";
-    label.style.marginRight = "8px";
+    label.className = "col-checks";
     const input = document.createElement("input");
     input.type = "checkbox";
     input.checked = selected.includes(column.id);
@@ -2385,14 +2434,10 @@ function columnChecks(entity: Entity, selected: string[], onChange: (ids: string
   return wrap;
 }
 
-interface PanelOptions {
-  floating?: boolean;
-  boxKey?: string;
-}
 
-const panelBoxes = new Map<string, { x: number; y: number; w: number; h: number }>();
+const panelBoxes = new Map();
 
-function panelShell(titleText: string, onClose: () => void, options: PanelOptions = {}): HTMLElement {
+function panelShell(titleText, onClose, options = {}) {
   const panel = document.createElement("div");
   panel.className = options.floating ? "panel floating" : "panel";
   const head = document.createElement("div");
@@ -2418,36 +2463,36 @@ function panelShell(titleText: string, onClose: () => void, options: PanelOption
   return panel;
 }
 
-function attachResize(panel: HTMLElement, key: string): void {
+function attachResize(panel, key) {
   const saved = panelBoxes.get(key);
   const width = saved?.w ?? Math.min(920, window.innerWidth - 36);
   const height = saved?.h ?? Math.min(640, window.innerHeight - 36);
   const x = saved?.x ?? Math.max(8, (window.innerWidth - width) / 2);
   const y = saved?.y ?? Math.max(8, (window.innerHeight - height) / 2);
   placePanel(panel, x, y, width, height);
-  const edges = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
+  const edges = ["n", "s", "e", "w", "nw", "ne", "sw", "se"];
   for (const edge of edges) {
     const handle = document.createElement("div");
     handle.className = `resize-handle ${edge}`;
     handle.addEventListener("pointerdown", (ev) => startResize(ev, panel, key, edge));
     panel.append(handle);
   }
-  const head = panel.querySelector(".panel-head") as HTMLElement;
-  head.style.cursor = "move";
+  const head = panel.querySelector(".panel-head");
+  head.classList.add("movable");
   head.addEventListener("pointerdown", (ev) => {
-    if ((ev.target as HTMLElement).closest("button")) return;
+    if ((ev.target).closest("button")) return;
     startResize(ev, panel, key, "move");
   });
 }
 
-function placePanel(panel: HTMLElement, x: number, y: number, w: number, h: number): void {
-  panel.style.left = `${x}px`;
-  panel.style.top = `${y}px`;
-  panel.style.width = `${w}px`;
-  panel.style.height = `${h}px`;
+function placePanel(panel, x, y, w, h) {
+  panel.style.left = cssPx(x);
+  panel.style.top = cssPx(y);
+  panel.style.width = cssPx(w);
+  panel.style.height = cssPx(h);
 }
 
-function startResize(ev: PointerEvent, panel: HTMLElement, key: string, edge: string): void {
+function startResize(ev, panel, key, edge) {
   ev.preventDefault();
   ev.stopPropagation();
   const startX = ev.clientX;
@@ -2455,7 +2500,7 @@ function startResize(ev: PointerEvent, panel: HTMLElement, key: string, edge: st
   const rect = panel.getBoundingClientRect();
   const minW = 360;
   const minH = 220;
-  const move = (event: PointerEvent) => {
+  const move = (event) => {
     let x = rect.left;
     let y = rect.top;
     let w = rect.width;
@@ -2497,7 +2542,7 @@ function startResize(ev: PointerEvent, panel: HTMLElement, key: string, edge: st
   window.addEventListener("pointerup", up);
 }
 
-function action(label: string, fn: () => void): HTMLButtonElement {
+function action(label, fn) {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "mini-btn";
@@ -2506,14 +2551,14 @@ function action(label: string, fn: () => void): HTMLButtonElement {
   return btn;
 }
 
-function help(text: string): HTMLElement {
+function help(text) {
   const el = document.createElement("div");
   el.className = "help-line";
   el.textContent = text;
   return el;
 }
 
-function addRow(form: HTMLElement, labelText: string, control: HTMLElement): void {
+function addRow(form, labelText, control) {
   const label = document.createElement("label");
   label.textContent = labelText;
   const field = document.createElement("div");
@@ -2522,7 +2567,7 @@ function addRow(form: HTMLElement, labelText: string, control: HTMLElement): voi
   form.append(label, field);
 }
 
-function textInput(value: string, onCommit: (v: string) => void): HTMLInputElement {
+function textInput(value, onCommit) {
   const input = document.createElement("input");
   input.value = value;
   const commit = () => onCommit(input.value);
@@ -2534,7 +2579,7 @@ function textInput(value: string, onCommit: (v: string) => void): HTMLInputEleme
   return input;
 }
 
-function areaInput(value: string, onCommit: (v: string) => void): HTMLTextAreaElement {
+function areaInput(value, onCommit) {
   const input = document.createElement("textarea");
   input.value = value;
   const commit = () => onCommit(input.value);
@@ -2543,7 +2588,7 @@ function areaInput(value: string, onCommit: (v: string) => void): HTMLTextAreaEl
   return input;
 }
 
-function numberInput(value: number, min: number, max: number, onCommit: (v: number) => void, step = 1): HTMLInputElement {
+function numberInput(value, min, max, onCommit, step = 1) {
   const input = document.createElement("input");
   input.type = "number";
   input.min = String(min);
@@ -2559,7 +2604,7 @@ function numberInput(value: number, min: number, max: number, onCommit: (v: numb
   return input;
 }
 
-function selectInput(options: [string, string][], value: string, onCommit: (v: string) => void): HTMLSelectElement {
+function selectInput(options, value, onCommit) {
   const select = document.createElement("select");
   for (const [id, label] of options) {
     const opt = document.createElement("option");
@@ -2572,19 +2617,19 @@ function selectInput(options: [string, string][], value: string, onCommit: (v: s
   return select;
 }
 
-function cellInput(value: string, onCommit: (v: string) => void): HTMLTableCellElement {
+function cellInput(value, onCommit) {
   const td = document.createElement("td");
   td.append(textInput(value, onCommit));
   return td;
 }
 
-function cellSelect(options: [string, string][], value: string, onCommit: (v: string) => void): HTMLTableCellElement {
+function cellSelect(options, value, onCommit) {
   const td = document.createElement("td");
   td.append(selectInput(options, value, onCommit));
   return td;
 }
 
-function cellReorder(entity: Entity, index: number, noteLocal: () => void, reopen: () => void): HTMLTableCellElement {
+function cellReorder(entity, index, noteLocal, reopen) {
   const td = document.createElement("td");
   td.className = "reorder-handle";
   td.textContent = "⇵";
@@ -2599,42 +2644,40 @@ function cellReorder(entity: Entity, index: number, noteLocal: () => void, reope
   return td;
 }
 
-function beginColumnReorder(
-  entity: Entity,
-  from: number,
-  handle: HTMLElement,
-  noteLocal: () => void,
-  reopen: () => void,
-  ev: PointerEvent,
-): void {
+function beginColumnReorder(entity, from, handle, noteLocal, reopen, ev) {
   const row = handle.closest("tr");
   const body = row?.parentElement;
-  if (!row || !body) return;
-  const rows = [...body.querySelectorAll("tr")];
+  if (!row || !body || !(row instanceof HTMLTableRowElement)) return;
   row.classList.add("reorder-ghost");
-  let over = from;
-  const move = (event: PointerEvent) => {
+  const move = (event) => {
     const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest("tr");
-    const next = hit ? rows.indexOf(hit as HTMLTableRowElement) : -1;
-    if (next < 0 || next === over) return;
-    over = next;
-    const before = rows[over];
-    if (from < over) body.insertBefore(row, before.nextSibling);
-    else body.insertBefore(row, before);
+    if (!hit || hit.parentElement !== body || hit === row) return;
+    const rect = hit.getBoundingClientRect();
+    const after = event.clientY > rect.top + rect.height / 2;
+    const next = after ? hit.nextElementSibling : hit;
+    if (next === row) return;
+    body.insertBefore(row, next);
   };
-  const up = (event: PointerEvent) => {
+  const up = (event) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
     window.removeEventListener("pointercancel", up);
     row.classList.remove("reorder-ghost");
     if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-    if (over === from) return;
+    // The table already shows the drop. Read that order. A hit-test against
+    // the dragged row reports the start index, so Close would redraw the old
+    // order and skip the save.
+    const over = [...body.querySelectorAll("tr")].indexOf(row);
+    if (over < 0 || over === from) return;
     noteLocal();
     const [moved] = entity.columns.splice(from, 1);
     if (moved) entity.columns.splice(over, 0, moved);
     touch();
     renderCanvas();
     reopen();
+    // The array is committed before the picker. Save As must not run while
+    // the table is being rebuilt, or the focus change can drop the write.
+    void persistNow();
   };
   handle.setPointerCapture(ev.pointerId);
   window.addEventListener("pointermove", move);
@@ -2642,9 +2685,9 @@ function beginColumnReorder(
   window.addEventListener("pointercancel", up);
 }
 
-let commentTip: HTMLElement | null = null;
+let commentTip = null;
 
-function bindCommentTip(cell: HTMLElement, read: () => string): void {
+function bindCommentTip(cell, read) {
   cell.dataset.commentTip = "1";
   const show = () => {
     const text = read();
@@ -2671,7 +2714,7 @@ function bindCommentTip(cell: HTMLElement, read: () => string): void {
   });
 }
 
-function showCommentTip(text: string, anchor: HTMLElement): void {
+function showCommentTip(text, anchor) {
   if (!commentTip) {
     commentTip = document.createElement("div");
     commentTip.className = "comment-tip";
@@ -2686,21 +2729,21 @@ function showCommentTip(text: string, anchor: HTMLElement): void {
   let top = rect.bottom + 4;
   if (left + tip.width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - tip.width - 8);
   if (top + tip.height > window.innerHeight - 8) top = Math.max(8, rect.top - tip.height - 4);
-  commentTip.style.left = `${left}px`;
-  commentTip.style.top = `${top}px`;
+  commentTip.style.left = cssPx(left);
+  commentTip.style.top = cssPx(top);
 }
 
-function hideCommentTip(): void {
+function hideCommentTip() {
   commentTip?.remove();
   commentTip = null;
 }
 
-function commentText(cell: HTMLElement): string {
+function commentText(cell) {
   const field = cell.querySelector("input, textarea");
   return field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement ? field.value : "";
 }
 
-function syncCommentTip(ev: PointerEvent): void {
+function syncCommentTip(ev) {
   const hit = document.elementFromPoint(ev.clientX, ev.clientY);
   const cell = hit?.closest("[data-comment-tip]");
   if (cell instanceof HTMLElement) {
@@ -2716,7 +2759,7 @@ function syncCommentTip(ev: PointerEvent): void {
 
 document.addEventListener("pointermove", syncCommentTip);
 
-function cellRemove(fn: () => void): HTMLTableCellElement {
+function cellRemove(fn) {
   const td = document.createElement("td");
   const btn = document.createElement("button");
   btn.type = "button";
@@ -2727,7 +2770,7 @@ function cellRemove(fn: () => void): HTMLTableCellElement {
   return td;
 }
 
-function showToast(text: string): void {
+function showToast(text) {
   const toast = $("toast");
   toast.textContent = text;
   toast.classList.remove("hidden");
@@ -2737,29 +2780,8 @@ function showToast(text: string): void {
 
 boot();
 
-interface ProbeApi {
-  add(typeId?: string): string;
-  rename(entityId: string, name: string): void;
-  addColumn(entityId: string): void;
-  cycleKey(entityId: string, columnId: string): void;
-  relate(card: Cardinality, sourceEntityId: string, sourceColumnId: string, targetEntityId: string, targetColumnId: string): void;
-  undo(): void;
-  redo(): void;
-  fit(): void;
-  setTheme(theme: ThemeId): void;
-  setLanguage(id: string): void;
-  setRouting(style: EdgeRouting): void;
-  load(text: string): void;
-  setLayout(id: LayoutId): void;
-  resetLayout(): void;
-  selectRelation(id: string): void;
-  nudge(entityId: string, x: number, y: number): void;
-  prompt(): string;
-  snapshot(): string;
-  counts(): { entities: number; relations: number; warnings: number };
-}
 
-const probe: ProbeApi = {
+const probe = {
   add(typeId = "table") {
     let id = "";
     mutate((doc) => {
@@ -2802,7 +2824,7 @@ const probe: ProbeApi = {
     app.settings.ui.theme = theme;
     saveSettings();
   },
-  setLanguage(id: string) {
+  setLanguage(id) {
     app.settings.ui.language = id;
     saveSettings();
     applyLanguage(id);
@@ -2814,18 +2836,18 @@ const probe: ProbeApi = {
   load(text) {
     adoptText(text, "probe.schematic.json", null);
   },
-  setLayout(id: LayoutId) {
+  setLayout(id) {
     switchLayout(id);
   },
   resetLayout() {
     resetActiveLayout();
   },
-  selectRelation(id: string) {
+  selectRelation(id) {
     app.selectedRel = id;
     app.selected.clear();
     render();
   },
-  nudge(entityId: string, x: number, y: number) {
+  nudge(entityId, x, y) {
     const entity = app.doc.entities.find((item) => item.id === entityId);
     if (!entity) return;
     const before = clone(app.doc);
@@ -2852,4 +2874,4 @@ const probe: ProbeApi = {
   },
 };
 
-(window as unknown as { __schematic: ProbeApi }).__schematic = probe;
+(window).__schematic = probe;

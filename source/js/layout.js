@@ -1,19 +1,29 @@
-import type { Entity, LayoutId, Point, Relation, SchemaDoc } from "./types.js";
 import { LAYOUT_IDS } from "./types.js";
 import { entityHeight, NODE_W } from "./geometry.js";
 
-export interface LayoutSize {
-  w: number;
-  h: number;
-}
+/**
+ * @typedef {import("./types.js").Entity} Entity
+ * @typedef {import("./types.js").LayoutId} LayoutId
+ * @typedef {import("./types.js").Point} Point
+ * @typedef {import("./types.js").Relation} Relation
+ * @typedef {import("./types.js").SchemaDoc} SchemaDoc
+ */
 
+/**
+ * @typedef {Object} LayoutSize
+ * @property {number} w
+ * @property {number} h
+ */
 const GAP_X = 80;
 const GAP_Y = 56;
 const ORIGIN = 48;
 /** Clear space required between entity boxes after an algorithmic layout. */
 const MIN_GAP = 28;
 
-export function emptyLayouts(): Record<LayoutId, { positions: Record<string, Point> }> {
+/**
+ * @returns {Record<import("./types.js").LayoutId, { positions: Record<string, import("./types.js").Point> }>}
+ */
+export function emptyLayouts() {
   return {
     Custom: { positions: {} },
     Hierarchical: { positions: {} },
@@ -22,8 +32,12 @@ export function emptyLayouts(): Record<LayoutId, { positions: Record<string, Poi
   };
 }
 
-/** Fill missing layout maps from the live entity positions. Does not move entities. */
-export function ensureLayouts(doc: SchemaDoc): void {
+/**
+ * Fill missing layout maps from the live entity positions. Does not move entities.
+ * @param {SchemaDoc} doc
+ * @returns {void}
+ */
+export function ensureLayouts(doc) {
   if (!doc.layouts) doc.layouts = emptyLayouts();
   for (const id of LAYOUT_IDS) {
     if (!doc.layouts[id] || typeof doc.layouts[id] !== "object" || !doc.layouts[id].positions) {
@@ -36,79 +50,116 @@ export function ensureLayouts(doc: SchemaDoc): void {
     if (!custom[entity.id]) custom[entity.id] = { x: entity.position.x, y: entity.position.y };
   }
 }
-
-export function captureActive(doc: SchemaDoc): void {
+/**
+ * @param {SchemaDoc} doc
+ * @returns {void}
+ */
+export function captureActive(doc) {
   ensureLayouts(doc);
   const id = doc.activeLayout ?? "Custom";
-  const positions = doc.layouts![id].positions;
+  const positions = doc.layouts[id].positions;
   for (const entity of doc.entities) {
     positions[entity.id] = { x: entity.position.x, y: entity.position.y };
   }
 }
-
-export function applyLayout(doc: SchemaDoc, id: LayoutId): void {
+/**
+ * @param {SchemaDoc} doc
+ * @param {LayoutId} id
+ * @returns {void}
+ */
+export function applyLayout(doc, id) {
   ensureLayouts(doc);
   captureActive(doc);
   doc.activeLayout = id;
-  const stored = doc.layouts![id].positions;
+  const stored = doc.layouts[id].positions;
   const known = doc.entities.every((entity) => Boolean(stored[entity.id]));
   if (id !== "Custom" && (Object.keys(stored).length === 0 || !known)) {
     writePositions(doc, id, computeLayout(doc, id));
   }
   for (const entity of doc.entities) {
-    const point = doc.layouts![id].positions[entity.id];
+    const point = doc.layouts[id].positions[entity.id];
     if (point) entity.position = { x: point.x, y: point.y };
   }
 }
 
 /** Re-run an algorithmic layout and replace only that layout's positions. */
-export function resetLayout(doc: SchemaDoc, id: LayoutId): void {
+/**
+ * Re-run an algorithmic layout and replace only that layout's positions.
+ * @param {SchemaDoc} doc
+ * @param {LayoutId} id
+ * @returns {void}
+ */
+export function resetLayout(doc, id) {
   if (id === "Custom") return;
   ensureLayouts(doc);
   writePositions(doc, id, computeLayout(doc, id));
   if ((doc.activeLayout ?? "Custom") === id) {
     for (const entity of doc.entities) {
-      const point = doc.layouts![id].positions[entity.id];
+      const point = doc.layouts[id].positions[entity.id];
       if (point) entity.position = { x: point.x, y: point.y };
     }
   }
 }
-
-export function noteEntity(doc: SchemaDoc, entity: Entity): void {
+/**
+ * @param {SchemaDoc} doc
+ * @param {Entity} entity
+ * @returns {void}
+ */
+export function noteEntity(doc, entity) {
   ensureLayouts(doc);
   const id = doc.activeLayout ?? "Custom";
-  doc.layouts![id].positions[entity.id] = { x: entity.position.x, y: entity.position.y };
+  doc.layouts[id].positions[entity.id] = { x: entity.position.x, y: entity.position.y };
 }
-
-export function dropEntity(doc: SchemaDoc, entityId: string): void {
+/**
+ * @param {SchemaDoc} doc
+ * @param {string} entityId
+ * @returns {void}
+ */
+export function dropEntity(doc, entityId) {
   if (!doc.layouts) return;
   for (const id of LAYOUT_IDS) delete doc.layouts[id].positions[entityId];
 }
-
-function writePositions(doc: SchemaDoc, id: LayoutId, points: Record<string, Point>): void {
-  doc.layouts![id] = { positions: points };
+/**
+ * @param {SchemaDoc} doc
+ * @param {LayoutId} id
+ * @param {Record<string, Point>} points
+ * @returns {void}
+ */
+function writePositions(doc, id, points) {
+  doc.layouts[id] = { positions: points };
 }
-
-function sizes(entities: Entity[]): Map<string, LayoutSize> {
-  const map = new Map<string, LayoutSize>();
+/**
+ * @param {Entity[]} entities
+ * @returns {Map<string, LayoutSize>}
+ */
+function sizes(entities) {
+  const map = new Map();
   for (const entity of entities) {
     map.set(entity.id, { w: NODE_W, h: entityHeight(entity.collapsed, entity.columns.length) });
   }
   return map;
 }
-
-export function computeLayout(doc: SchemaDoc, id: LayoutId): Record<string, Point> {
+/**
+ * @param {SchemaDoc} doc
+ * @param {LayoutId} id
+ * @returns {Record<string, Point>}
+ */
+export function computeLayout(doc, id) {
   const box = sizes(doc.entities);
   if (id === "Hierarchical") return separate(hierarchical(doc.entities, doc.relations, box), box, "layer");
   if (id === "ForceDirected") return separate(forceDirected(doc.entities, doc.relations, box), box, "free");
   if (id === "Circular") return separate(circular(doc.entities, doc.relations, box), box, "radial");
-  const positions: Record<string, Point> = {};
+  const positions = {};
   for (const entity of doc.entities) positions[entity.id] = { x: entity.position.x, y: entity.position.y };
   return positions;
 }
-
-function neighbors(entities: Entity[], relations: Relation[]): Map<string, Set<string>> {
-  const map = new Map<string, Set<string>>();
+/**
+ * @param {Entity[]} entities
+ * @param {Relation[]} relations
+ * @returns {Map<string, Set<string>>}
+ */
+function neighbors(entities, relations) {
+  const map = new Map();
   for (const entity of entities) map.set(entity.id, new Set());
   for (const relation of relations) {
     map.get(relation.sourceEntityId)?.add(relation.targetEntityId);
@@ -116,9 +167,12 @@ function neighbors(entities: Entity[], relations: Relation[]): Map<string, Set<s
   }
   return map;
 }
-
-function outgoing(relations: Relation[]): Map<string, string[]> {
-  const map = new Map<string, string[]>();
+/**
+ * @param {Relation[]} relations
+ * @returns {Map<string, string[]>}
+ */
+function outgoing(relations) {
+  const map = new Map();
   for (const relation of relations) {
     const list = map.get(relation.sourceEntityId) ?? [];
     if (!list.includes(relation.targetEntityId) && relation.targetEntityId !== relation.sourceEntityId) {
@@ -128,17 +182,20 @@ function outgoing(relations: Relation[]): Map<string, string[]> {
   }
   return map;
 }
-
 /**
  * Layered tree. Roots are entities with no incoming relation.
  * Cycles fall back to a remaining-node pass so every entity is placed.
  * Columns are ordered by a barycenter of already placed parents.
+ * @param {Entity[]} entities
+ * @param {Relation[]} relations
+ * @param {Map<string, LayoutSize>} box
+ * @returns {Record<string, Point>}
  */
-export function hierarchical(entities: Entity[], relations: Relation[], box: Map<string, LayoutSize>): Record<string, Point> {
-  const positions: Record<string, Point> = {};
+export function hierarchical(entities, relations, box) {
+  const positions = {};
   if (entities.length === 0) return positions;
   const children = outgoing(relations);
-  const incoming = new Map<string, number>();
+  const incoming = new Map();
   for (const entity of entities) incoming.set(entity.id, 0);
   for (const relation of relations) {
     if (relation.sourceEntityId === relation.targetEntityId) continue;
@@ -147,8 +204,8 @@ export function hierarchical(entities: Entity[], relations: Relation[], box: Map
     }
   }
   const byId = new Map(entities.map((entity) => [entity.id, entity]));
-  const placed = new Set<string>();
-  const layers: string[][] = [];
+  const placed = new Set();
+  const layers = [];
   let frontier = entities.filter((entity) => (incoming.get(entity.id) ?? 0) === 0).map((entity) => entity.id);
   if (frontier.length === 0) frontier = [entities[0].id];
   while (placed.size < entities.length) {
@@ -160,7 +217,7 @@ export function hierarchical(entities: Entity[], relations: Relation[], box: Map
     const layer = frontier.filter((id) => !placed.has(id));
     for (const id of layer) placed.add(id);
     if (layer.length) layers.push(layer);
-    const next: string[] = [];
+    const next = [];
     for (const id of layer) {
       for (const child of children.get(id) ?? []) {
         if (!placed.has(child) && !next.includes(child)) next.push(child);
@@ -168,7 +225,7 @@ export function hierarchical(entities: Entity[], relations: Relation[], box: Map
     }
     frontier = next;
   }
-  const order = new Map<string, number>();
+  const order = new Map();
   layers.forEach((layer, index) => {
     if (index === 0) {
       layer.sort((a, b) => (byId.get(a)?.name ?? a).localeCompare(byId.get(b)?.name ?? b));
@@ -193,21 +250,29 @@ export function hierarchical(entities: Entity[], relations: Relation[], box: Map
   }
   return positions;
 }
-
-function bary(id: string, parentIndex: Map<string, number>, relations: Relation[]): number {
+/**
+ * @param {string} id
+ * @param {Map<string, number>} parentIndex
+ * @param {Relation[]} relations
+ * @returns {number}
+ */
+function bary(id, parentIndex, relations) {
   const parents = relations
     .filter((relation) => relation.targetEntityId === id && parentIndex.has(relation.sourceEntityId))
     .map((relation) => parentIndex.get(relation.sourceEntityId) ?? 0);
   if (parents.length === 0) return 0;
   return parents.reduce((sum, value) => sum + value, 0) / parents.length;
 }
-
 /**
  * Repulsion between every pair, attraction along relations.
  * A short fixed iteration count keeps the pass interactive on large schemas.
+ * @param {Entity[]} entities
+ * @param {Relation[]} relations
+ * @param {Map<string, LayoutSize>} box
+ * @returns {Record<string, Point>}
  */
-export function forceDirected(entities: Entity[], relations: Relation[], box: Map<string, LayoutSize>): Record<string, Point> {
-  const positions: Record<string, Point> = {};
+export function forceDirected(entities, relations, box) {
+  const positions = {};
   const n = entities.length;
   if (n === 0) return positions;
   const radius = Math.max(220, n * 36);
@@ -222,7 +287,7 @@ export function forceDirected(entities: Entity[], relations: Relation[], box: Ma
   const ideal = 320;
   const iterations = 90;
   for (let step = 0; step < iterations; step += 1) {
-    const disp = new Map<string, Point>();
+    const disp = new Map();
     for (const entity of entities) disp.set(entity.id, { x: 0, y: 0 });
     for (let i = 0; i < n; i += 1) {
       for (let j = i + 1; j < n; j += 1) {
@@ -242,8 +307,8 @@ export function forceDirected(entities: Entity[], relations: Relation[], box: Ma
         const force = (ideal * ideal) / dist + (overlap > 0 ? overlap * 6 : 0);
         const ux = dx / dist;
         const uy = dy / dist;
-        const da = disp.get(a.id)!;
-        const db = disp.get(b.id)!;
+        const da = disp.get(a.id);
+        const db = disp.get(b.id);
         da.x += ux * force;
         da.y += uy * force;
         db.x -= ux * force;
@@ -261,8 +326,8 @@ export function forceDirected(entities: Entity[], relations: Relation[], box: Ma
         const force = (dist * dist) / ideal;
         const ux = dx / dist;
         const uy = dy / dist;
-        const da = disp.get(entity.id)!;
-        const db = disp.get(other)!;
+        const da = disp.get(entity.id);
+        const db = disp.get(other);
         da.x += ux * force;
         da.y += uy * force;
         db.x -= ux * force;
@@ -271,7 +336,7 @@ export function forceDirected(entities: Entity[], relations: Relation[], box: Ma
     }
     const temperature = 40 * (1 - step / iterations);
     for (const entity of entities) {
-      const d = disp.get(entity.id)!;
+      const d = disp.get(entity.id);
       const dist = Math.hypot(d.x, d.y) || 1;
       const limit = Math.min(dist, temperature * 8);
       positions[entity.id].x += (d.x / dist) * limit;
@@ -280,13 +345,16 @@ export function forceDirected(entities: Entity[], relations: Relation[], box: Ma
   }
   return normalize(positions, box);
 }
-
 /**
  * One ring when the graph is a single component.
  * Several components sit on concentric rings so a disconnected schema stays readable.
+ * @param {Entity[]} entities
+ * @param {Relation[]} relations
+ * @param {Map<string, LayoutSize>} box
+ * @returns {Record<string, Point>}
  */
-export function circular(entities: Entity[], relations: Relation[], box: Map<string, LayoutSize>): Record<string, Point> {
-  const positions: Record<string, Point> = {};
+export function circular(entities, relations, box) {
+  const positions = {};
   if (entities.length === 0) return positions;
   const components = componentsOf(entities, relations);
   components.forEach((ids, ring) => {
@@ -308,17 +376,21 @@ export function circular(entities: Entity[], relations: Relation[], box: Map<str
   });
   return normalize(positions, box);
 }
-
-function componentsOf(entities: Entity[], relations: Relation[]): string[][] {
+/**
+ * @param {Entity[]} entities
+ * @param {Relation[]} relations
+ * @returns {string[][]}
+ */
+function componentsOf(entities, relations) {
   const links = neighbors(entities, relations);
-  const seen = new Set<string>();
-  const groups: string[][] = [];
+  const seen = new Set();
+  const groups = [];
   for (const entity of entities) {
     if (seen.has(entity.id)) continue;
-    const group: string[] = [];
+    const group = [];
     const stack = [entity.id];
     while (stack.length) {
-      const id = stack.pop()!;
+      const id = stack.pop();
       if (seen.has(id)) continue;
       seen.add(id);
       group.push(id);
@@ -329,8 +401,14 @@ function componentsOf(entities: Entity[], relations: Relation[]): string[][] {
   groups.sort((a, b) => b.length - a.length);
   return groups;
 }
-
-function overlapAmount(a: string, b: string, positions: Record<string, Point>, box: Map<string, LayoutSize>): number {
+/**
+ * @param {string} a
+ * @param {string} b
+ * @param {Record<string, Point>} positions
+ * @param {Map<string, LayoutSize>} box
+ * @returns {number}
+ */
+function overlapAmount(a, b, positions, box) {
   const pa = positions[a];
   const pb = positions[b];
   const sa = box.get(a) ?? { w: NODE_W, h: 40 };
@@ -340,21 +418,20 @@ function overlapAmount(a: string, b: string, positions: Record<string, Point>, b
   if (ox <= 0 || oy <= 0) return 0;
   return Math.min(ox, oy);
 }
-
 /**
  * Push overlapping boxes apart until every pair has MIN_GAP clear space.
  * layer keeps a column's x so a tree stays layered.
  * radial pushes along the ring so a circle stays a circle.
  * free pushes along the shortest escape, which keeps a force layout organic.
+ * @param {Record<string, Point>} positions
+ * @param {Map<string, LayoutSize>} box
+ * @param {"layer" | "radial" | "free"} mode
+ * @returns {Record<string, Point>}
  */
-export function separate(
-  positions: Record<string, Point>,
-  box: Map<string, LayoutSize>,
-  mode: "layer" | "radial" | "free",
-): Record<string, Point> {
+export function separate(positions, box, mode) {
   const ids = Object.keys(positions);
   if (ids.length < 2) return normalize(positions, box);
-  const points: Record<string, Point> = {};
+  const points = {};
   for (const id of ids) points[id] = { x: positions[id].x, y: positions[id].y };
   const center = centroid(points, box);
   const lockX = mode === "layer" ? layerLocks(points) : null;
@@ -373,9 +450,12 @@ export function separate(
   }
   return normalize(points, box);
 }
-
-function layerLocks(points: Record<string, Point>): Map<string, number> {
-  const locks = new Map<string, number>();
+/**
+ * @param {Record<string, Point>} points
+ * @returns {Map<string, number>}
+ */
+function layerLocks(points) {
+  const locks = new Map();
   const xs = [...new Set(Object.values(points).map((point) => Math.round(point.x / 8) * 8))].sort((a, b) => a - b);
   for (const [id, point] of Object.entries(points)) {
     let best = xs[0] ?? point.x;
@@ -391,16 +471,17 @@ function layerLocks(points: Record<string, Point>): Map<string, number> {
   }
   return locks;
 }
-
-function pushApart(
-  a: string,
-  b: string,
-  points: Record<string, Point>,
-  box: Map<string, LayoutSize>,
-  mode: "layer" | "radial" | "free",
-  center: Point,
-  lockX: Map<string, number> | null,
-): boolean {
+/**
+ * @param {string} a
+ * @param {string} b
+ * @param {Record<string, Point>} points
+ * @param {Map<string, LayoutSize>} box
+ * @param {"layer" | "radial" | "free"} mode
+ * @param {Point} center
+ * @param {Map<string, number> | null} lockX
+ * @returns {boolean}
+ */
+function pushApart(a, b, points, box, mode, center, lockX) {
   const amount = overlapAmount(a, b, points, box);
   if (amount <= 0) return false;
   const sa = box.get(a) ?? { w: NODE_W, h: 40 };
@@ -444,8 +525,12 @@ function pushApart(
   }
   return true;
 }
-
-function centroid(points: Record<string, Point>, box: Map<string, LayoutSize>): Point {
+/**
+ * @param {Record<string, Point>} points
+ * @param {Map<string, LayoutSize>} box
+ * @returns {Point}
+ */
+function centroid(points, box) {
   let x = 0;
   let y = 0;
   const ids = Object.keys(points);
@@ -456,8 +541,12 @@ function centroid(points: Record<string, Point>, box: Map<string, LayoutSize>): 
   }
   return { x: x / ids.length, y: y / ids.length };
 }
-
-export function hasOverlap(positions: Record<string, Point>, box: Map<string, LayoutSize>): boolean {
+/**
+ * @param {Record<string, Point>} positions
+ * @param {Map<string, LayoutSize>} box
+ * @returns {boolean}
+ */
+export function hasOverlap(positions, box) {
   const ids = Object.keys(positions);
   for (let i = 0; i < ids.length; i += 1) {
     for (let j = i + 1; j < ids.length; j += 1) {
@@ -466,8 +555,12 @@ export function hasOverlap(positions: Record<string, Point>, box: Map<string, La
   }
   return false;
 }
-
-function normalize(positions: Record<string, Point>, box: Map<string, LayoutSize>): Record<string, Point> {
+/**
+ * @param {Record<string, Point>} positions
+ * @param {Map<string, LayoutSize>} box
+ * @returns {Record<string, Point>}
+ */
+function normalize(positions, box) {
   const ids = Object.keys(positions);
   if (ids.length === 0) return positions;
   let minX = Infinity;

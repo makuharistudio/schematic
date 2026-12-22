@@ -1,77 +1,134 @@
 import { CARDINALITIES, CONSTRAINT_KINDS, FORMAT_VERSION, LAYOUT_IDS, SCHEMA_KIND, SETTINGS_KIND } from "./types.js";
-import type {
-  Cardinality,
-  ConstraintKind,
-  EdgeRouting,
-  Field,
-  KeyMark,
-  LayoutId,
-  NestedNode,
-  Point,
-  SchemaDoc,
-  SettingsDoc,
-  ThemeId,
-} from "./types.js";
+
+/**
+ * @typedef {import("./types.js").Cardinality} Cardinality
+ * @typedef {import("./types.js").ConstraintKind} ConstraintKind
+ * @typedef {import("./types.js").EdgeRouting} EdgeRouting
+ * @typedef {import("./types.js").Field} Field
+ * @typedef {import("./types.js").KeyMark} KeyMark
+ * @typedef {import("./types.js").LayoutId} LayoutId
+ * @typedef {import("./types.js").NestedNode} NestedNode
+ * @typedef {import("./types.js").Point} Point
+ * @typedef {import("./types.js").SchemaDoc} SchemaDoc
+ * @typedef {import("./types.js").SettingsDoc} SettingsDoc
+ * @typedef {import("./types.js").ThemeId} ThemeId
+ */
 
 export class FormatError extends Error {
-  constructor(message: string) {
+  /**
+   * @param {string} message
+   */
+  constructor(message) {
     super(message);
     this.name = "FormatError";
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function str(value: unknown, fallback = ""): string {
+/**
+ * @param {unknown} value
+ * @param {string} [fallback]
+ * @returns {string}
+ */
+function str(value, fallback = "") {
   return typeof value === "string" ? value : fallback;
 }
 
-function num(value: unknown, fallback = 0): number {
+/**
+ * @param {unknown} value
+ * @param {number} [fallback]
+ * @returns {number}
+ */
+function num(value, fallback = 0) {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-function bool(value: unknown, fallback = false): boolean {
+/**
+ * @param {unknown} value
+ * @param {boolean} [fallback]
+ * @returns {boolean}
+ */
+function bool(value, fallback = false) {
   return typeof value === "boolean" ? value : fallback;
 }
 
-function keyMark(value: unknown): KeyMark {
+/**
+ * @param {unknown} value
+ * @returns {KeyMark}
+ */
+function keyMark(value) {
   return value === "P" || value === "F" ? value : null;
 }
 
-function cardinality(value: unknown): Cardinality {
-  return CARDINALITIES.includes(value as Cardinality) ? (value as Cardinality) : "only-one";
+/**
+ * @param {unknown} value
+ * @returns {Cardinality}
+ */
+function cardinality(value) {
+  return CARDINALITIES.includes(/** @type {Cardinality} */ (value)) ? /** @type {Cardinality} */ (value) : "only-one";
 }
 
-function theme(value: unknown): ThemeId {
+/**
+ * @param {unknown} value
+ * @returns {ThemeId}
+ */
+function theme(value) {
   if (value === "hc") return "hc-green";
-  const allowed: ThemeId[] = ["light", "dark", "horizon", "hc-green", "hc-blue", "hc-orange"];
-  return allowed.includes(value as ThemeId) ? (value as ThemeId) : "dark";
+  /** @type {ThemeId[]} */
+  const allowed = ["light", "dark", "horizon", "hc-green", "hc-blue", "hc-orange"];
+  return allowed.includes(/** @type {ThemeId} */ (value)) ? /** @type {ThemeId} */ (value) : "dark";
 }
 
-function routing(value: unknown): EdgeRouting {
+/**
+ * @param {unknown} value
+ * @returns {EdgeRouting}
+ */
+function routing(value) {
   return value === "straight" || value === "orthogonal" || value === "curved" ? value : "orthogonal";
 }
 
-function constraintKind(value: unknown): ConstraintKind {
-  return CONSTRAINT_KINDS.includes(value as ConstraintKind) ? (value as ConstraintKind) : "other";
+/**
+ * @param {unknown} value
+ * @returns {ConstraintKind}
+ */
+function constraintKind(value) {
+  return CONSTRAINT_KINDS.includes(/** @type {ConstraintKind} */ (value)) ? /** @type {ConstraintKind} */ (value) : "other";
 }
 
-function layoutId(value: unknown): LayoutId {
-  return LAYOUT_IDS.includes(value as LayoutId) ? (value as LayoutId) : "Custom";
+/**
+ * @param {unknown} value
+ * @returns {LayoutId}
+ */
+function layoutId(value) {
+  return LAYOUT_IDS.includes(/** @type {LayoutId} */ (value)) ? /** @type {LayoutId} */ (value) : "Custom";
 }
 
-function readPoint(value: unknown): Point | null {
+/**
+ * @param {unknown} value
+ * @returns {Point | null}
+ */
+function readPoint(value) {
   if (!isRecord(value)) return null;
   if (typeof value.x !== "number" || typeof value.y !== "number") return null;
   if (!Number.isFinite(value.x) || !Number.isFinite(value.y)) return null;
   return { x: value.x, y: value.y };
 }
 
-function readPositions(value: unknown): Record<string, Point> {
+/**
+ * @param {unknown} value
+ * @returns {Record<string, Point>}
+ */
+function readPositions(value) {
   if (!isRecord(value)) return {};
-  const positions: Record<string, Point> = {};
+  /** @type {Record<string, Point>} */
+  const positions = {};
   for (const [id, point] of Object.entries(value)) {
     const read = readPoint(point);
     if (read) positions[id] = read;
@@ -79,7 +136,12 @@ function readPositions(value: unknown): Record<string, Point> {
   return positions;
 }
 
-function readNested(value: unknown, depth: number): NestedNode | null {
+/**
+ * @param {unknown} value
+ * @param {number} depth
+ * @returns {NestedNode | null}
+ */
+function readNested(value, depth) {
   if (!isRecord(value) || depth > 32) return null;
   if (value.kind === "array") {
     return {
@@ -95,7 +157,12 @@ function readNested(value: unknown, depth: number): NestedNode | null {
   return null;
 }
 
-function readField(value: unknown, depth = 0): Field {
+/**
+ * @param {unknown} value
+ * @param {number} [depth]
+ * @returns {Field}
+ */
+function readField(value, depth = 0) {
   const raw = isRecord(value) ? value : {};
   return {
     id: str(raw.id) || `col_import_${Math.random().toString(36).slice(2, 8)}`,
@@ -110,7 +177,11 @@ function readField(value: unknown, depth = 0): Field {
   };
 }
 
-export function parseSchema(value: unknown): SchemaDoc {
+/**
+ * @param {unknown} value
+ * @returns {SchemaDoc}
+ */
+export function parseSchema(value) {
   if (!isRecord(value)) throw new FormatError("Schema file is not a JSON object.");
   if (value.kind !== SCHEMA_KIND) throw new FormatError(`Expected kind "${SCHEMA_KIND}".`);
   if (value.version !== FORMAT_VERSION) throw new FormatError(`Unsupported schema version ${String(value.version)}.`);
@@ -187,9 +258,14 @@ export function parseSchema(value: unknown): SchemaDoc {
   };
 }
 
-function readLayouts(value: unknown): SchemaDoc["layouts"] {
+/**
+ * @param {unknown} value
+ * @returns {SchemaDoc["layouts"]}
+ */
+function readLayouts(value) {
   const raw = isRecord(value) ? value : {};
-  const layouts = {} as NonNullable<SchemaDoc["layouts"]>;
+  /** @type {NonNullable<SchemaDoc["layouts"]>} */
+  const layouts = /** @type {NonNullable<SchemaDoc["layouts"]>} */ ({});
   for (const id of LAYOUT_IDS) {
     const entry = isRecord(raw[id]) ? raw[id] : {};
     layouts[id] = { positions: readPositions(entry.positions) };
@@ -197,7 +273,12 @@ function readLayouts(value: unknown): SchemaDoc["layouts"] {
   return layouts;
 }
 
-export function parseSettings(value: unknown, fallback: SettingsDoc): SettingsDoc {
+/**
+ * @param {unknown} value
+ * @param {SettingsDoc} fallback
+ * @returns {SettingsDoc}
+ */
+export function parseSettings(value, fallback) {
   if (!isRecord(value)) throw new FormatError("Settings file is not a JSON object.");
   if (value.kind !== SETTINGS_KIND) throw new FormatError(`Expected kind "${SETTINGS_KIND}".`);
   if (value.version !== FORMAT_VERSION) throw new FormatError(`Unsupported settings version ${String(value.version)}.`);
@@ -206,7 +287,7 @@ export function parseSettings(value: unknown, fallback: SettingsDoc): SettingsDo
     ? value.databases.filter(isRecord).map((db) => ({ id: str(db.id), name: str(db.name, "database") })).filter((db) => db.id)
     : fallback.databases;
   const primitives = Array.isArray(value.primitives)
-    ? value.primitives.filter((p): p is string => typeof p === "string" && p.length > 0)
+    ? value.primitives.filter((p) => typeof p === "string" && p.length > 0)
     : fallback.primitives;
   const dataTypes = Array.isArray(value.dataTypes)
     ? value.dataTypes.filter(isRecord).map((dt) => ({

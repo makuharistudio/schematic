@@ -148,6 +148,12 @@ html[lang^="zh"], html[lang^="ja"] {
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
 body {
   background: var(--bg);
   color: var(--ink);
@@ -603,6 +609,12 @@ table.data input, table.data select {
   border: 1px solid var(--accent);
   height: 16px;
 }
+.col-checks {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 8px;
+}
+.panel-head.movable { cursor: move; }
 .inline-editor input, .inline-editor select {
   width: 100%;
   height: 16px;
